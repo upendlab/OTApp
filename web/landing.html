@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>安装 {{.App.Name}} · OTApp</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('otapp-theme') || 'system';
+        var dark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.classList.add('appdark');
+      } catch (_) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --surface-subtle: #fafafa;
+      --surface-pill: #e4e4e7;
+      --surface-hover: #f4f4f5;
+      --border: #e4e4e7;
+      --text: #09090b;
+      --text-muted: #71717a;
+      --primary: #09090b;
+      --primary-hover: #27272a;
+      --primary-contrast: #ffffff;
+      --acc: #15803d;
+      --acc-soft: rgba(21, 128, 61, 0.06);
+      --acc-border: rgba(21, 128, 61, 0.22);
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #92400e;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --danger-text: #991b1b;
+      --info-bg: #eff6ff;
+      --info-border: #bfdbfe;
+      --info-text: #1e40af;
+    }
+    .appdark {
+      --bg: rgb(14, 14, 14);
+      --surface: #18181b;
+      --surface-subtle: #121215;
+      --surface-pill: #27272a;
+      --surface-hover: #27272a;
+      --border: #27272a;
+      --text: #fafafa;
+      --text-muted: #a1a1aa;
+      --primary: #fafafa;
+      --primary-hover: #e4e4e7;
+      --primary-contrast: #09090b;
+      --acc: #4ade80;
+      --acc-soft: rgba(74, 222, 128, 0.09);
+      --acc-border: rgba(74, 222, 128, 0.28);
+      --warn-bg: rgba(217, 119, 6, 0.12);
+      --warn-border: rgba(217, 119, 6, 0.35);
+      --warn-text: #fbbf24;
+      --danger-bg: rgba(220, 38, 38, 0.12);
+      --danger-border: rgba(220, 38, 38, 0.35);
+      --danger-text: #f87171;
+      --info-bg: rgba(37, 99, 235, 0.12);
+      --info-border: rgba(59, 130, 246, 0.35);
+      --info-text: #93c5fd;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      font-variant-ligatures: none;
+      word-break: break-word;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .hidden { display: none !important; }
+
+    /* Top Bar (install-layout.vue) */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 18px;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--primary);
+      color: var(--primary-contrast);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .icon-btn {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+
+    /* Main Centered Column (max-w-lg) */
+    .container {
+      width: 100%;
+      max-width: 512px;
+      margin: 0 auto;
+      padding: 24px 16px 72px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Hero Card */
+    .hero-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .app-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    .app-icon {
+      width: 60px;
+      height: 60px;
+      border-radius: 14px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      flex-shrink: 0;
+    }
+    .app-icon-initial {
+      width: 60px;
+      height: 60px;
+      border-radius: 14px;
+      border: 1px solid var(--acc-border);
+      background: var(--acc-soft);
+      color: var(--acc);
+      font-size: 24px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .app-meta-col {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .app-title {
+      font-size: 22px;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    .app-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all;
+    }
+    .platform-badge {
+      align-self: flex-start;
+      margin-top: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 10px;
+      border-radius: 9999px;
+      background: var(--surface-pill);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    /* Latest Release Highlight Box (distapp .acc box) */
+    .release-box {
+      border-radius: 10px;
+      border: 1px solid var(--acc-border);
+      background: var(--acc-soft);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .release-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .release-info {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .release-eyebrow {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--acc);
+    }
+    .release-ver-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .release-ver {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .release-build {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .release-subline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .release-notes {
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+    .release-notes.clamped {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .notes-toggle {
+      align-self: flex-start;
+      margin-top: 4px;
+      border: none;
+      background: none;
+      padding: 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--acc);
+      cursor: pointer;
+    }
+    .notes-toggle:hover { text-decoration: underline; }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.15s, opacity 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-contrast);
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-success {
+      background: #15803d;
+      color: #ffffff;
+    }
+    .btn-success:hover { background: #166534; }
+    .btn-outline {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-outline:hover { background: var(--surface-hover); }
+    .btn-full { width: 100%; padding: 12px 18px; font-size: 15px; }
+
+    @media (max-width: 440px) {
+      .release-action { width: 100%; }
+      .release-action .btn { width: 100%; }
+    }
+
+    /* Status Box (iOS signing progress) */
+    .status-box {
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--info-bg);
+      border: 1px solid var(--info-border);
+      color: var(--info-text);
+      font-size: 13.5px;
+      line-height: 1.55;
+      display: none;
+    }
+    .status-box.show { display: block; }
+    .status-box.ready {
+      background: var(--acc-soft);
+      border-color: var(--acc-border);
+      color: var(--acc);
+    }
+    .status-box.failed {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger-text);
+    }
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      display: inline-block;
+      vertical-align: -3px;
+      margin-right: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Warning Banner */
+    .env-warning {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      font-size: 13px;
+      line-height: 1.55;
+      display: none;
+    }
+    .env-warning.show { display: flex; align-items: flex-start; gap: 10px; }
+
+    /* Guide Card */
+    .guide-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+    .guide-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 14px;
+      color: var(--text);
+    }
+    .history-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .history-title {
+      padding: 0 4px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .history-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.15s;
+    }
+    .history-item:hover { border-color: var(--acc-border); }
+    .history-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .steps {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+    .step strong { color: var(--text); font-weight: 600; }
+    .step-num {
+      flex-shrink: 0;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      border: 1px solid var(--acc-border);
+      background: var(--acc-soft);
+      color: var(--acc);
+      font-weight: 600;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+
+    /* QR Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+    }
+    .qr-img {
+      width: 240px;
+      max-width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin: 14px auto;
+      display: block;
+      background: #ffffff;
+    }
+    .share-url-box {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--text-muted);
+      word-break: break-all;
+      margin-bottom: 14px;
+    }
+
+    /* WeChat / QQ / Built-in browser full-screen guide */
+    .browser-mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 9, 11, 0.88);
+      z-index: 9999;
+      display: none;
+      flex-direction: column;
+      align-items: flex-end;
+      padding: 18px 24px;
+      color: #fff;
+    }
+    .browser-mask.show { display: flex; }
+    .arrow-tip {
+      font-size: 38px;
+      line-height: 1;
+      margin-bottom: 8px;
+      animation: bounce 1.2s infinite;
+    }
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+    .mask-box {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(8px);
+      border-radius: 14px;
+      padding: 18px;
+      max-width: 310px;
+      text-align: left;
+      font-size: 14.5px;
+      line-height: 1.6;
+    }
+    .mask-box strong { color: #4ade80; }
+    .mask-dismiss {
+      margin-top: 14px;
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      color: #e4e4e7;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="browserMask" class="browser-mask">
+    <div class="arrow-tip">↗</div>
+    <div class="mask-box">
+      <div id="maskTitle" style="font-weight: 600; font-size: 16px; margin-bottom: 6px;">请在浏览器中打开</div>
+      <div id="maskBody">
+        当前处于内置浏览器中，无法直接安装应用。<br />
+        请点击右上角 <strong>···</strong> 按钮，选择 <strong>「在默认浏览器中打开」</strong>。
+      </div>
+      <div><button class="mask-dismiss" onclick="document.getElementById('browserMask').classList.remove('show')">我已了解</button></div>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+      </span>
+      <span>OTApp</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="icon-btn" onclick="openQRModal()" title="扫码在手机安装">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7"></rect>
+          <rect x="14" y="3" width="7" height="7"></rect>
+          <rect x="3" y="14" width="7" height="7"></rect>
+          <path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h3"></path>
+        </svg>
+        <span>二维码</span>
+      </button>
+      <button id="themeBtn" class="icon-btn" onclick="cycleTheme()" title="切换主题"></button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="envWarning" class="env-warning">
+      <svg style="flex-shrink:0; margin-top:2px;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+      </svg>
+      <div id="envWarningText"></div>
+    </div>
+
+    <section class="hero-card">
+      <div class="app-header">
+        {{if .HasIcon}}
+        <img class="app-icon" src="/icons/{{.App.ID}}.png" alt="{{.App.Name}}" />
+        {{else}}
+        <div class="app-icon-initial">{{.Initial}}</div>
+        {{end}}
+        <div class="app-meta-col">
+          <h1 class="app-title">{{.App.Name}}</h1>
+          <div class="app-sub">{{.App.BundleID}}</div>
+          <div class="platform-badge">
+            {{if .IsAndroid}}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C4.8 10.85 3.68 12.66 3.5 14.7h17c-.18-2.04-1.3-3.85-2.9-5.22zM9 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5zm6 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5z"/>
+            </svg>
+            <span>Android</span>
+            {{else}}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-.115 1.85-.99 2.97 1.07.08 2.16-.54 2.82-1.34z"/>
+            </svg>
+            <span>iOS</span>
+            {{end}}
+          </div>
+        </div>
+      </div>
+
+      {{if .OtherSharePath}}
+      <div style="margin: 0 0 14px;"><a href="{{.OtherSharePath}}" class="btn btn-outline" style="font-size: 13px;">切换到 {{.OtherPlatform}}</a></div>
+      {{end}}
+      <div class="release-box">
+        <div class="release-top">
+          <div class="release-info">
+            <span class="release-eyebrow">Latest release</span>
+            <div class="release-ver-row">
+              <span class="release-ver">v{{.App.Version}}</span>
+              {{if .App.Build}}
+              <span class="release-build">build {{.App.Build}}</span>
+              {{end}}
+            </div>
+            <div class="release-subline">
+              <span id="uploadedTime" data-iso="{{.CreatedAtISO}}">{{.CreatedAtISO}}</span>
+              {{if .FileSizeText}}
+              <span aria-hidden="true">·</span>
+              <span>{{.FileSizeText}}</span>
+              {{end}}
+              <span aria-hidden="true">·</span>
+              <span>.{{.ExtText}}</span>
+              {{if .SHA256Short}}
+              <span aria-hidden="true">·</span>
+              <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;" title="SHA-256: {{.App.SHA256}}">sha256:{{.SHA256Short}}</span>
+              {{end}}
+            </div>
+          </div>
+
+          <div id="actionArea" class="release-action">
+            {{if .IsAndroid}}
+            <a id="apkDownloadBtn" class="btn btn-primary" href="{{.DownloadAPKURL}}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>下载 APK</span>
+            </a>
+            {{else}}
+            <button id="installBtn" class="btn btn-primary" onclick="startFlow()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>立即安装</span>
+            </button>
+            {{end}}
+          </div>
+        </div>
+
+        {{if .App.ReleaseNotes}}
+        <div>
+          <p id="releaseNotesText" class="release-notes clamped">{{.App.ReleaseNotes}}</p>
+          <button id="notesToggleBtn" type="button" class="notes-toggle hidden" onclick="toggleNotes()">展开全部</button>
+        </div>
+        {{end}}
+      </div>
+
+      {{if not .IsAndroid}}
+      <div id="statusBox" class="status-box"></div>
+      {{end}}
+    </section>
+
+    <section class="guide-card">
+      {{if .IsAndroid}}
+      <div class="guide-title">Android 安装指引</div>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div>点击上方 <strong>「下载 APK」</strong> 获取安装包文件（{{if .FileSizeText}}约 {{.FileSizeText}}{{else}}直接下载{{end}}）。</div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div>下载完成后，在系统通知栏或浏览器「下载记录」中点击 <strong>.apk</strong> 文件开始安装。</div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div>若系统提示安全权限限制，请开启 <strong>「允许来自此来源的应用」</strong> 即可完成安装。</div>
+        </div>
+      </div>
+      {{else}}
+      <div class="guide-title">iOS 安装指引（约 10 秒完成）</div>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div>点击上方 <strong>「立即安装」</strong>，并在系统弹窗中点击 <strong>「允许」</strong> 下载描述文件。</div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div>前往 iPhone <strong>「设置」→「已下载描述文件」</strong>（或通用 → VPN与设备管理），点击右上角 <strong>「安装」</strong>。</div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div>授权后将自动跳回本页，系统自动为您专属签名并弹出安装确认，点击 <strong>「安装」</strong> 即可返回桌面查看进度。</div>
+        </div>
+      </div>
+      {{end}}
+    </section>
+
+    {{if .History}}
+    <section class="history-section">
+      <div class="history-title">历史版本</div>
+      {{range .History}}
+      <div class="history-item">
+        <div class="history-top">
+          {{if .IconURL}}
+          <img src="{{.IconURL}}" alt="v{{.Version}}" style="width:40px; height:40px; border-radius:10px; object-fit:cover; border:1px solid var(--border); flex-shrink:0;" />
+          {{end}}
+          <div style="min-width:0; flex:1; display:flex; flex-direction:column; gap:3px;">
+            <div class="release-ver-row">
+              <span style="font-size: 15.5px; font-weight: 600;">v{{.Version}}</span>
+              {{if .Build}}<span class="release-build">build {{.Build}}</span>{{end}}
+            </div>
+            <div class="release-subline">
+              <span class="js-rel-time" data-iso="{{.CreatedAtISO}}">{{.CreatedAtISO}}</span>
+              {{if .FileSizeText}}<span aria-hidden="true">·</span><span>{{.FileSizeText}}</span>{{end}}
+              {{if .FileName}}<span aria-hidden="true">·</span><span>{{.FileName}}</span>{{end}}
+            </div>
+          </div>
+        </div>
+        {{if .ReleaseNotes}}
+        <p class="release-notes" style="font-size: 13px; color: var(--text-muted);">{{.ReleaseNotes}}</p>
+        {{end}}
+      </div>
+      {{end}}
+    </section>
+    {{end}}
+  </main>
+
+  <!-- QR Modal -->
+  <div id="qrModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeQRModal()">
+    <div class="modal">
+      <div style="font-size: 16px; font-weight: 600;">{{.App.Name}}</div>
+      <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">手机扫码打开安装页面</div>
+      <img id="qrPosterImg" class="qr-img" src="" alt="安装二维码" />
+      <div class="share-url-box" id="shareUrlText">{{.ShareURL}}</div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+        <button class="btn btn-primary" onclick="copyShareUrl()">复制链接</button>
+        <button class="btn btn-outline" onclick="closeQRModal()">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const APP_ID = "{{.App.ID}}";
+    const PLATFORM = "{{.App.Platform}}";
+    const UDID = "{{.UDID}}";
+    const SHARE_URL = "{{.ShareURL}}";
+    let pollTimer = null;
+
+    function getThemePref() {
+      try { return localStorage.getItem('otapp-theme') || 'system'; } catch (_) { return 'system'; }
+    }
+
+    function applyTheme(pref) {
+      const dark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.toggle('appdark', dark);
+      const btn = document.getElementById('themeBtn');
+      if (!btn) return;
+      if (pref === 'dark') {
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+        btn.title = '当前：深色模式（点击切换）';
+      } else if (pref === 'light') {
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
+        btn.title = '当前：浅色模式（点击切换）';
+      } else {
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>';
+        btn.title = '当前：跟随系统（点击切换）';
+      }
+    }
+
+    function cycleTheme() {
+      const order = ['system', 'light', 'dark'];
+      const cur = getThemePref();
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      try { localStorage.setItem('otapp-theme', next); } catch (_) {}
+      applyTheme(next);
+    }
+
+    function formatRelativeTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      const diff = Math.floor((d.getTime() - Date.now()) / 1000);
+      const units = [
+        ['year', 31536000],
+        ['month', 2592000],
+        ['week', 604800],
+        ['day', 86400],
+        ['hour', 3600],
+        ['minute', 60],
+        ['second', 1],
+      ];
+      try {
+        const rtf = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' });
+        for (const [unit, sec] of units) {
+          if (Math.abs(diff) >= sec || unit === 'second') {
+            return rtf.format(Math.round(diff / sec), unit);
+          }
+        }
+      } catch (_) {}
+      return d.toLocaleString();
+    }
+
+    function initReleaseMeta() {
+      const timeEl = document.getElementById('uploadedTime');
+      if (timeEl) {
+        const iso = timeEl.getAttribute('data-iso');
+        const txt = formatRelativeTime(iso);
+        if (txt) timeEl.textContent = txt;
+        if (iso) timeEl.title = new Date(iso).toLocaleString();
+      }
+      document.querySelectorAll('.js-rel-time').forEach(el => {
+        const iso = el.getAttribute('data-iso');
+        const txt = formatRelativeTime(iso);
+        if (txt) el.textContent = txt;
+        if (iso) el.title = new Date(iso).toLocaleString();
+      });
+      const notesEl = document.getElementById('releaseNotesText');
+      const toggleBtn = document.getElementById('notesToggleBtn');
+      if (notesEl && toggleBtn) {
+        if (notesEl.scrollHeight > notesEl.clientHeight + 2 || notesEl.textContent.length > 140) {
+          toggleBtn.classList.remove('hidden');
+        }
+      }
+    }
+
+    function toggleNotes() {
+      document.querySelectorAll('.js-rel-time').forEach(el => {
+        const iso = el.getAttribute('data-iso');
+        const txt = formatRelativeTime(iso);
+        if (txt) el.textContent = txt;
+        if (iso) el.title = new Date(iso).toLocaleString();
+      });
+      const notesEl = document.getElementById('releaseNotesText');
+      const toggleBtn = document.getElementById('notesToggleBtn');
+      if (!notesEl || !toggleBtn) return;
+      const clamped = notesEl.classList.toggle('clamped');
+      toggleBtn.textContent = clamped ? '展开全部' : '收起';
+    }
+
+    function detectEnvironment() {
+      const ua = navigator.userAgent || "";
+      const isInApp = /MicroMessenger|QQ\/|MQQBrowser|AlipayClient|Weibo|BytedanceWebview|DingTalk/i.test(ua);
+      const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const isOtherIOSBrowser = isIOS && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+
+      const warnBox = document.getElementById("envWarning");
+      const warnText = document.getElementById("envWarningText");
+
+      if (PLATFORM === "android") {
+        if (isInApp) {
+          document.getElementById("maskTitle").textContent = "请在系统浏览器中打开";
+          document.getElementById("maskBody").innerHTML =
+            '微信 / QQ 等内置浏览器会拦截 APK 下载。<br/>请点击右上角 <strong>···</strong> 按钮，选择 <strong>「在浏览器中打开」</strong>。';
+          document.getElementById("browserMask").classList.add("show");
+        } else if (isIOS) {
+          warnText.innerHTML = '当前为 <strong>Android APK</strong> 安装包，无法在 iOS 设备上直接安装。请使用 Android 手机打开或点击右上角扫码下载。';
+          warnBox.classList.add("show");
+        }
+      } else {
+        if (isInApp || isOtherIOSBrowser) {
+          document.getElementById("maskTitle").textContent = "请在 Safari 中打开";
+          document.getElementById("maskBody").innerHTML =
+            '当前处于内置或第三方浏览器中，无法直接安装 iOS 描述文件与应用。<br/>请点击右上角 <strong>···</strong> 按钮，选择 <strong>「在默认浏览器 (Safari) 中打开」</strong>。';
+          document.getElementById("browserMask").classList.add("show");
+        } else if (!isIOS) {
+          warnText.innerHTML = isAndroid
+            ? '当前为 <strong>iOS 应用</strong>，仅支持 iPhone / iPad 的 <strong>Safari</strong> 浏览器安装。'
+            : '检测到当前设备不是 iPhone / iPad，请使用 iOS 设备的 <strong>Safari</strong> 扫描二维码或打开本页完成安装。';
+          warnBox.classList.add("show");
+        }
+      }
+    }
+
+    function openQRModal() {
+      const img = document.getElementById('qrPosterImg');
+      if (!img.getAttribute('src')) {
+        img.src = '/api/qrcode/' + encodeURIComponent(APP_ID) + '?t=' + Date.now();
+      }
+      document.getElementById('qrModal').classList.remove('hidden');
+    }
+
+    function closeQRModal() {
+      document.getElementById('qrModal').classList.add('hidden');
+    }
+
+    async function copyShareUrl() {
+      const text = SHARE_URL || window.location.href;
+      try {
+        await navigator.clipboard.writeText(text);
+        alert('已复制安装链接');
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        alert('已复制安装链接');
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function setStatus(type, html) {
+      const box = document.getElementById("statusBox");
+      if (!box) return;
+      box.className = "status-box show " + (type || "");
+      box.innerHTML = html;
+    }
+
+    function startFlow() {
+      if (PLATFORM === "android") return;
+      if (UDID) {
+        pollStatus();
+        return;
+      }
+      setStatus("", "正在请求设备授权描述文件...<br/>请在弹窗中点击 <strong>允许</strong>，随后前往 <strong>设置 → 已下载描述文件</strong> 安装。");
+      window.location.href = "/udid.mobileconfig?app=" + encodeURIComponent(APP_ID);
+    }
+
+    function triggerInstall(manifestURL) {
+      const itms = "itms-services://?action=download-manifest&url=" + encodeURIComponent(manifestURL);
+      const actionArea = document.getElementById("actionArea");
+      actionArea.innerHTML =
+        '<a class="btn btn-success" href="' + itms + '">立即安装应用</a>' +
+        '<button class="btn btn-outline" style="margin-left:8px;" onclick="window.location.href=SHARE_URL">重新授权</button>';
+      window.location.href = itms;
+    }
+
+    async function pollStatus() {
+      const installBtn = document.getElementById("installBtn");
+      if (installBtn) {
+        installBtn.disabled = true;
+        installBtn.textContent = "专属签名中...";
+      }
+      setStatus("", '<span class="spinner"></span>正在为您专属签名，约需 3 秒...');
+
+      let finished = false;
+      const check = async () => {
+        if (finished) return;
+        try {
+          const resp = await fetch("/api/status?app=" + encodeURIComponent(APP_ID) + "&udid=" + encodeURIComponent(UDID));
+          const data = (await resp.json()).data;
+          if (data.status === "ready") {
+            finished = true;
+            if (pollTimer) clearInterval(pollTimer);
+            setStatus("ready", "专属签名已完成！正在拉起系统安装弹窗，如未弹出请点击上方绿色安装按钮。");
+            triggerInstall(data.manifest_url);
+          } else if (data.status === "failed") {
+            finished = true;
+            if (pollTimer) clearInterval(pollTimer);
+            setStatus("failed", "签名失败：" + escapeHtml(data.message || "未知错误"));
+            document.getElementById("actionArea").innerHTML =
+              '<button class="btn btn-primary" onclick="retrySign()">重试签名</button>';
+          } else {
+            setStatus("", '<span class="spinner"></span>' + escapeHtml(data.message || "正在为您专属签名，约需 3 秒..."));
+          }
+        } catch (err) {
+          setStatus("", '<span class="spinner"></span>网络波动，正在继续查询签名状态...');
+        }
+      };
+
+      await check();
+      if (!finished) {
+        pollTimer = setInterval(check, 1500);
+      }
+    }
+
+    async function retrySign() {
+      await fetch("/api/retry?app=" + encodeURIComponent(APP_ID) + "&udid=" + encodeURIComponent(UDID), { method: "POST" });
+      pollTimer = null;
+      pollStatus();
+    }
+
+    applyTheme(getThemePref());
+    initReleaseMeta();
+    detectEnvironment();
+    if (PLATFORM !== "android" && UDID) {
+      pollStatus();
+    }
+  </script>
+</body>
+</html>

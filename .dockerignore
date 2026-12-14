@@ -1,0 +1,13 @@
+.git
+.history
+data/
+.env
+*.exe
+*.db
+*.db-shm
+*.db-wal
+server
+ipasign-server
+otapp-server
+zsign
+/otapp.tar

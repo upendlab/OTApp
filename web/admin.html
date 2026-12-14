@@ -1,0 +1,2889 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OTApp · 多平台应用分发控制台</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('otapp-theme') || 'system';
+        var dark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.classList.add('appdark');
+      } catch (_) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-content: #fafafa;
+      --surface: #ffffff;
+      --surface-head: #fafafa;
+      --surface-hover: #f4f4f5;
+      --surface-active: #e4e4e7;
+      --surface-pill: #e4e4e7;
+      --border: #e4e4e7;
+      --text: #09090b;
+      --text-muted: #71717a;
+      --primary: #09090b;
+      --primary-hover: #27272a;
+      --primary-contrast: #ffffff;
+      --acc: #15803d;
+      --acc-soft: rgba(21, 128, 61, 0.08);
+      --acc-border: rgba(21, 128, 61, 0.24);
+      --warn: #b45309;
+      --warn-soft: rgba(217, 119, 6, 0.1);
+      --warn-border: rgba(217, 119, 6, 0.25);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.08);
+      --danger-border: rgba(220, 38, 38, 0.25);
+    }
+    .appdark {
+      --bg: #09090b;
+      --bg-content: rgb(14, 14, 14);
+      --surface: #141416;
+      --surface-head: #18181b;
+      --surface-hover: rgba(255, 255, 255, 0.04);
+      --surface-active: #1f1f1f;
+      --surface-pill: #27272a;
+      --border: #27272a;
+      --text: #fafafa;
+      --text-muted: #a1a1aa;
+      --primary: #fafafa;
+      --primary-hover: #e4e4e7;
+      --primary-contrast: #09090b;
+      --acc: #4ade80;
+      --acc-soft: rgba(74, 222, 128, 0.1);
+      --acc-border: rgba(74, 222, 128, 0.28);
+      --warn: #fbbf24;
+      --warn-soft: rgba(217, 119, 6, 0.14);
+      --warn-border: rgba(217, 119, 6, 0.3);
+      --danger: #f87171;
+      --danger-soft: rgba(220, 38, 38, 0.14);
+      --danger-border: rgba(220, 38, 38, 0.3);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 14.5px;
+      font-variant-ligatures: none;
+      word-break: break-word;
+      background: var(--bg-content);
+      color: var(--text);
+    }
+    .hidden { display: none !important; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+
+    /* Inputs & Buttons */
+    input[type="password"], input[type="text"], textarea, select {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input[type="password"]:focus, input[type="text"]:focus, textarea:focus, select:focus {
+      border-color: var(--text-muted);
+      box-shadow: 0 0 0 2px rgba(113, 113, 122, 0.16);
+    }
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-contrast);
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-outline {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-outline:hover { background: var(--surface-hover); }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+    }
+    .btn-ghost:hover { background: var(--surface-hover); color: var(--text); }
+    .btn-success {
+      background: var(--acc-soft);
+      color: var(--acc);
+      border-color: var(--acc-border);
+    }
+    .btn-warning {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-color: var(--warn-border);
+    }
+    .btn-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: var(--danger-border);
+    }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+    .btn-icon { width: 32px; height: 32px; padding: 0; border-radius: 7px; }
+
+    /* Login View (signin.vue style) */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: var(--bg-content);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 24px;
+    }
+    .login-brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 17px;
+      letter-spacing: -0.01em;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--primary);
+      color: var(--primary-contrast);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .login-card h1 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      font-weight: 600;
+    }
+    .login-card p {
+      margin: 0 0 20px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* App Shell Layout (distapp default.vue) */
+    .shell {
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 260px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    .sidebar-head {
+      height: 62px;
+      padding: 0 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .sidebar-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .nav-section {
+      margin-top: 14px;
+      margin-bottom: 4px;
+      padding: 0 12px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+    .nav-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.14s;
+    }
+    .nav-item:hover:not(.active) { background: var(--surface-hover); }
+    .nav-item.active { background: var(--surface-active); font-weight: 600; }
+    .nav-item.active::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 3px;
+      height: 20px;
+      border-radius: 0 3px 3px 0;
+      background: var(--primary);
+    }
+    .nav-count {
+      margin-left: auto;
+      font-size: 11.5px;
+      padding: 1px 7px;
+      border-radius: 9999px;
+      background: var(--surface-pill);
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .sidebar-foot {
+      border-top: 1px solid var(--border);
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Mobile Drawer Backdrop */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 50;
+    }
+    .mobile-only { display: none; }
+    @media (max-width: 860px) {
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: 60;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+      }
+      .sidebar.open { transform: translateX(0); }
+      .mobile-only { display: inline-flex; }
+    }
+
+    /* Main Content Area */
+    .main-col {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      background: var(--bg-content);
+    }
+    .appbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      min-height: 62px;
+      padding: 10px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .appbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .appbar-title {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+    .appbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .search-wrap {
+      position: relative;
+      width: 240px;
+    }
+    @media (max-width: 640px) {
+      .search-wrap { width: 170px; }
+    }
+    .search-icon {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .search-input {
+      padding-left: 32px !important;
+      height: 36px;
+      font-size: 13.5px !important;
+    }
+
+    .content-body {
+      padding: 20px;
+      max-width: 1240px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Stats Strip */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+    .stat-val {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .stat-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    .progress-track {
+      margin-top: 8px;
+      height: 5px;
+      border-radius: 9999px;
+      background: var(--surface-pill);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--acc);
+      transition: width 0.25s;
+    }
+
+    /* Hairline Data Table Card (distapp Releases.vue) */
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .table-toolbar {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .table-wrap { overflow-x: auto; }
+    .project-head, .project-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .project-head { justify-content: space-between; }
+    .project-list-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .project-list-row:first-child { border-top: 0; }
+    .project-list-row:hover { background: var(--surface-pill); }
+    .project-meta { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+    .project-list-platforms { display: flex; gap: 8px 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); }
+    .project-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+      gap: 14px;
+      padding: 14px 16px 16px;
+    }
+    .project-package {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 14px;
+    }
+    .project-package h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+    .project-package dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; font-size: 13px; }
+    .project-package dt { color: var(--text-muted); }
+    .project-package dd { margin: 0; overflow-wrap: anywhere; }
+    .project-package select, #projectFilter { width: auto; max-width: 100%; }
+    .project-share-path { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+    #projectFeedback:empty { display: none; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    thead tr {
+      background: var(--surface-head);
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: var(--surface-hover); }
+    th {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .app-cell {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 190px;
+    }
+    .app-thumb {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: var(--surface-head);
+      flex-shrink: 0;
+    }
+    .app-thumb-empty {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      border: 1px solid var(--acc-border);
+      background: var(--acc-soft);
+      color: var(--acc);
+      font-weight: 600;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .platform-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 9999px;
+      background: var(--surface-pill);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .pill-on {
+      background: var(--acc-soft);
+      color: var(--acc);
+      border: 1px solid var(--acc-border);
+    }
+    .pill-off {
+      background: var(--surface-pill);
+      color: var(--text-muted);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .link-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+    }
+    .link-chip:hover { text-decoration: underline; }
+    .empty-state {
+      padding: 44px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-muted);
+    }
+
+    /* Right-side Upload Drawer (AppFileUpload.client.vue style) */
+    .drawer-panel-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(2px);
+      z-index: 80;
+      display: flex;
+      justify-content: flex-end;
+    }
+    .drawer-panel {
+      width: min(460px, 100vw);
+      height: 100%;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .drawer-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .drawer-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+    .drawer-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+    }
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+    .dropzone {
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      padding: 24px 16px;
+      text-align: center;
+      background: var(--bg-content);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--acc);
+      background: var(--acc-soft);
+    }
+    .file-preview-pill {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--acc-border);
+      background: var(--acc-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      text-align: left;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+    }
+    .modal-left { text-align: left; max-width: 440px; }
+    .qr-preview {
+      width: 240px;
+      max-width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin: 14px auto;
+      display: block;
+      background: #ffffff;
+    }
+    .share-url-box {
+      background: var(--bg-content);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all;
+      margin-bottom: 14px;
+      color: var(--text-muted);
+    }
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    /* Settings Tabs & Form (distapp settings.vue style) */
+    .tab-bar {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      position: relative;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      padding: 12px 14px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--text); font-weight: 600; }
+    .tab-btn.active::after {
+      content: '';
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 0;
+      height: 2px;
+      background: var(--primary);
+      border-radius: 2px 2px 0 0;
+    }
+    .settings-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+    }
+    .field-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      line-height: 1.45;
+    }
+    .input-with-btn {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .input-with-btn input { flex: 1; min-width: 0; }
+    .section-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 0 0 2px;
+    }
+    .section-desc {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin: 0 0 12px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--primary);
+      color: var(--primary-contrast);
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      z-index: 999;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+  </style>
+</head>
+<body>
+  <!-- Login / First-time Setup View -->
+  <div id="loginView" class="login-wrap {{if .Authenticated}}hidden{{end}}">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand">
+          <span class="brand-mark">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </span>
+          <span>OTApp</span>
+        </div>
+        <button id="loginThemeBtn" class="btn btn-ghost btn-icon" type="button" onclick="cycleTheme()" title="切换主题"></button>
+      </div>
+      <h1 id="authTitle">{{if .SetupRequired}}设置管理员{{else}}应用分发控制台{{end}}</h1>
+      <p id="authSubtitle">{{if .SetupRequired}}从服务启动日志复制初始化码，并设置管理员账号和密码。{{else}}请输入管理员账号与密码以管理应用与系统配置{{end}}</p>
+      <form id="authForm" data-setup="{{.SetupRequired}}" onsubmit="handleLogin(event)">
+        {{if .SetupRequired}}
+        <div style="margin-bottom: 10px;">
+          <input id="setupCode" type="password" placeholder="初始化码" aria-label="初始化码" autocomplete="off" required autofocus />
+        </div>
+        {{end}}
+        <div style="margin-bottom: 10px;">
+          <input id="loginUsername" type="text" placeholder="管理员账号" aria-label="管理员账号" autocomplete="username" required {{if not .SetupRequired}}autofocus{{end}} />
+        </div>
+        <div style="margin-bottom: 14px;">
+          <input id="loginPassword" type="password" placeholder="{{if .SetupRequired}}管理员密码（至少 8 个字符）{{else}}管理员密码{{end}}" aria-label="管理员密码" autocomplete="{{if .SetupRequired}}new-password{{else}}current-password{{end}}" required />
+        </div>
+        {{if .SetupRequired}}
+        <div style="margin-bottom: 14px;">
+          <input id="setupConfirmPassword" type="password" placeholder="确认管理员密码" aria-label="确认管理员密码" autocomplete="new-password" required />
+        </div>
+        {{end}}
+        <button class="btn btn-primary" style="width: 100%; padding: 10px;" type="submit">{{if .SetupRequired}}创建管理员账号{{else}}登录{{end}}</button>
+        <div id="loginError" role="alert" style="color: var(--danger); font-size: 13px; margin-top: 10px;"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Dashboard Shell -->
+  <div id="dashboardView" class="shell {{if not .Authenticated}}hidden{{end}}">
+    <div id="mobileDrawerBackdrop" class="drawer-backdrop hidden" onclick="toggleMobileSidebar(false)"></div>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-head">
+        <div class="brand">
+          <span class="brand-mark">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </span>
+          <span>OTApp</span>
+        </div>
+        <button class="btn btn-ghost btn-icon mobile-only" onclick="toggleMobileSidebar(false)" aria-label="关闭菜单">✕</button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button id="navAll" class="nav-item active" onclick="switchView('all')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7"></rect>
+            <rect x="14" y="3" width="7" height="7"></rect>
+            <rect x="14" y="14" width="7" height="7"></rect>
+            <rect x="3" y="14" width="7" height="7"></rect>
+          </svg>
+          <span>全部应用</span>
+          <span class="nav-count" id="countAll">0</span>
+        </button>
+
+        <button id="navAndroid" class="nav-item" onclick="switchView('android')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C4.8 10.85 3.68 12.66 3.5 14.7h17c-.18-2.04-1.3-3.85-2.9-5.22zM9 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5zm6 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5z"/>
+          </svg>
+          <span>Android (APK)</span>
+          <span class="nav-count" id="countAndroid">0</span>
+        </button>
+
+        <button id="navIOS" class="nav-item" onclick="switchView('ios')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-.115 1.85-.99 2.97 1.07.08 2.16-.54 2.82-1.34z"/>
+          </svg>
+          <span>iOS (IPA)</span>
+          <span class="nav-count" id="countIOS">0</span>
+        </button>
+
+        <button id="navProjects" class="nav-item" onclick="switchView('projects')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 7h7l2 2h9v11H3z"></path><path d="M3 7V4h7l2 2h8v3"></path>
+          </svg>
+          <span>项目管理</span>
+        </button>
+
+        <div class="nav-section">System</div>
+
+        <button id="navDevices" class="nav-item" onclick="switchView('devices')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+          </svg>
+          <span>iOS 设备池</span>
+          <span class="nav-count" id="countDevices">0</span>
+        </button>
+
+        <button id="navSettings" class="nav-item" onclick="switchView('settings')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>系统设置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <button id="sidebarThemeBtn" class="btn btn-outline btn-sm" style="flex:1;" onclick="cycleTheme()">主题</button>
+        <button class="btn btn-ghost btn-sm" onclick="handleLogout()">退出</button>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="appbar">
+        <div class="appbar-left">
+          <button class="btn btn-outline btn-icon mobile-only" onclick="toggleMobileSidebar(true)" aria-label="打开菜单">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <h1 id="pageTitle" class="appbar-title">全部应用</h1>
+        </div>
+
+        <div class="appbar-right">
+          <div id="searchWrap" class="search-wrap">
+            <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input id="searchInput" class="search-input" type="text" placeholder="搜索应用、包名或短码..." oninput="renderAppsTable()" />
+          </div>
+          <button class="btn btn-primary" onclick="openUploadDrawer()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>上传应用</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="content-body">
+        <div id="dashboardStats" class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">已分发应用</div>
+            <div class="stat-val" id="statApps">0</div>
+            <div class="stat-sub" id="statAppsBreakdown">Android 0 · iOS 0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">iOS 设备池占用</div>
+            <div class="stat-val">
+              <span id="statDevices">0</span>
+              <span style="font-size: 14px; color: var(--text-muted); font-weight: 500;">/ <span id="statMaxDevices">100</span></span>
+            </div>
+            <div class="progress-track"><div id="deviceProgress" class="progress-fill" style="width: 0%"></div></div>
+          </div>
+        </div>
+
+        <!-- Apps Table View -->
+        <div id="appsPanel" class="table-card">
+          <div class="table-toolbar">
+            <span style="font-size: 13px; color: var(--text-muted);" id="appsToolbarSummary">共 0 个应用</span>
+            <div class="project-actions">
+              <select id="projectFilter" aria-label="按项目筛选" onchange="renderAppsTable()"><option value="">全部项目</option></select>
+              <button class="btn btn-outline btn-sm" onclick="loadApps()">刷新列表</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>应用</th>
+                  <th>平台</th>
+                  <th>版本 / 大小</th>
+                  <th>包名 / Bundle ID</th>
+                  <th>分发链接</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="appsTableBody">
+                <tr><td colspan="7" style="text-align:center; color: var(--text-muted); padding: 32px;">加载中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Devices Table View -->
+        <div id="projectsPanel" class="table-card hidden">
+          <div class="table-toolbar">
+            <div class="project-actions">
+              <a id="projectBack" class="btn btn-outline btn-sm hidden" href="#projects">返回项目列表</a>
+              <span id="projectsSummary" style="font-size: 13px; color: var(--text-muted);">项目</span>
+            </div>
+            <div class="project-actions">
+              <button type="button" class="btn btn-outline btn-sm" onclick="loadApps()">刷新</button>
+              <button id="projectEditButton" type="button" class="btn btn-outline btn-sm hidden" onclick="openProjectModal(viewedProjectID)">编辑项目</button>
+              <button id="projectCreateButton" type="button" class="btn btn-primary btn-sm" onclick="openProjectModal()">新建项目</button>
+            </div>
+          </div>
+          <p id="projectFeedback" role="status" style="margin: 0 18px; color: var(--text-muted);"></p>
+          <div id="projectsList"></div>
+          <div id="projectDetail" class="hidden"></div>
+        </div>
+
+        <div id="devicesPanel" class="table-card hidden">
+          <div class="table-toolbar">
+            <span style="font-size: 13px; color: var(--text-muted);">已注册 iOS 设备（全局共享 100 台上限）</span>
+            <button class="btn btn-outline btn-sm" onclick="loadDevices()">刷新设备</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>UDID</th>
+                  <th>设备型号</th>
+                  <th>系统版本</th>
+                  <th>绑定时间</th>
+                </tr>
+              </thead>
+              <tbody id="devicesTableBody">
+                <tr><td colspan="4" style="text-align:center; color: var(--text-muted); padding: 32px;">加载中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Settings View (stored in SQLite) -->
+        <div id="settingsPanel" class="table-card hidden">
+          <div class="tab-bar">
+            <button id="stTabGeneral" type="button" class="tab-btn active" onclick="switchSettingsTab('general')">基础与安全</button>
+            <button id="stTabApple" type="button" class="tab-btn" onclick="switchSettingsTab('apple')">iOS 签名与证书</button>
+            <button id="stTabMobileconfig" type="button" class="tab-btn" onclick="switchSettingsTab('mobileconfig')">描述文件设置</button>
+            <button id="stTabBackups" type="button" class="tab-btn" onclick="switchSettingsTab('backups')">数据备份</button>
+          </div>
+
+          <form id="settingsForm" class="settings-body" onsubmit="saveSettings(event)">
+            <!-- General Tab -->
+            <div id="stPaneGeneral" style="display:flex; flex-direction:column; gap:18px;">
+              <div>
+                <h3 class="section-title">基础访问与缓存</h3>
+                <p class="section-desc">所有配置均持久化存储在 SQLite 数据库中，保存后立即生效，无需重启。</p>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="stDomain">公网访问域名（Domain）</label>
+                    <input id="stDomain" type="text" placeholder="https://ota.example.com" />
+                    <div class="field-hint">APK 直链可直接使用当前访问地址；iOS 超级签必须配置受信任的公网 HTTPS 域名。</div>
+                  </div>
+                  <div class="field">
+                    <label for="stCacheDays">iOS 重签缓存保留天数</label>
+                    <input id="stCacheDays" type="text" inputmode="numeric" placeholder="7" />
+                    <div class="field-hint">自动清理超过 N 天未下载的已重签 IPA 缓存文件。</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="border-top: 1px solid var(--border); padding-top: 16px;">
+                <h3 class="section-title">管理员账号与密码</h3>
+                <p class="section-desc">修改管理员账号或登录密码；密码留空则保持当前密码不变。</p>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="stAdminUsername">管理员账号 *</label>
+                    <input id="stAdminUsername" type="text" placeholder="管理员账号" autocomplete="username" />
+                  </div>
+                  <div class="field">
+                    <label for="stNewPassword">新管理员密码</label>
+                    <input id="stNewPassword" type="password" placeholder="至少 4 位，不修改请留空" autocomplete="new-password" />
+                  </div>
+                  <div class="field">
+                    <label for="stNewPasswordConfirm">确认新密码</label>
+                    <input id="stNewPasswordConfirm" type="password" placeholder="再次输入新密码" autocomplete="new-password" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Apple Signing Tab -->
+            <div id="stPaneApple" class="hidden" style="display:flex; flex-direction:column; gap:18px;">
+              <div style="border: 1px solid var(--border); border-radius: 10px; padding: 14px; background: var(--surface-subtle);">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+                  <div>
+                    <h3 class="section-title" style="margin-bottom:2px;">证书版本管理（多版本切换）</h3>
+                    <div style="font-size:12px; color:var(--text-muted);">每套证书保存在 <code>data/certs/global/v{cert_id}/</code>，可随时新增、切换生效版本或删除旧版本。</div>
+                  </div>
+                  <button class="btn btn-primary btn-sm" type="button" onclick="toggleCertCreateBox()">+ 新增证书版本</button>
+                </div>
+
+                <div id="certVerCreateBox" class="hidden" style="border:1px solid var(--border); border-radius:8px; padding:12px; background:var(--surface); margin-bottom:12px; display:flex; flex-direction:column; gap:10px;">
+                  <div class="form-grid-2">
+                    <div class="field">
+                      <label for="newCertName">版本名称 *</label>
+                      <input id="newCertName" type="text" placeholder="例如：2026 企业/Ad-Hoc 证书 v2" />
+                    </div>
+                    <div class="field">
+                      <label for="newCertBundlePattern">Bundle ID 匹配模式</label>
+                      <input id="newCertBundlePattern" type="text" placeholder="com.yourname.*" />
+                    </div>
+                    <div class="field">
+                      <label for="newCertKeyID">Key ID</label>
+                      <input id="newCertKeyID" type="text" placeholder="例如：KG8XL5NQ83" />
+                    </div>
+                    <div class="field">
+                      <label for="newCertIssuerID">Issuer ID</label>
+                      <input id="newCertIssuerID" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                    </div>
+                    <div class="field">
+                      <label for="newCertP8File">.p8 API 密钥</label>
+                      <input id="newCertP8File" type="file" accept=".p8" style="font-size:12.5px;" />
+                    </div>
+                    <div class="field">
+                      <label for="newCertP12File">.p12 发布证书</label>
+                      <input id="newCertP12File" type="file" accept=".p12" style="font-size:12.5px;" />
+                    </div>
+                    <div class="field">
+                      <label for="newCertP12Pass">P12 密码</label>
+                      <input id="newCertP12Pass" type="password" placeholder="可选" autocomplete="new-password" />
+                    </div>
+                    <div class="field">
+                      <label for="newCertProvFile">静态 .mobileprovision（可选）</label>
+                      <input id="newCertProvFile" type="file" accept=".mobileprovision" style="font-size:12.5px;" />
+                    </div>
+                  </div>
+                  <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                    <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--text-muted);">
+                      <input id="newCertActivate" type="checkbox" checked /> 创建后立即设为当前生效证书
+                    </label>
+                    <div style="display:flex; gap:8px;">
+                      <button class="btn btn-outline btn-sm" type="button" onclick="toggleCertCreateBox(false)">取消</button>
+                      <button id="newCertSaveBtn" class="btn btn-primary btn-sm" type="button" onclick="submitCreateCertProfile()">保存新版本</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="certProfilesList" style="display:flex; flex-direction:column; gap:8px;"></div>
+              </div>
+
+              <div>
+                <h3 class="section-title">App Store Connect API</h3>
+                <p class="section-desc">用于自动注册新 iOS 设备 UDID 并更新 Ad-Hoc 描述文件（仅分发 APK 时无需填写）。</p>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="stAppleKeyID">Key ID</label>
+                    <input id="stAppleKeyID" type="text" placeholder="例如：KG8XL5NQ83" />
+                  </div>
+                  <div class="field">
+                    <label for="stAppleIssuerID">Issuer ID</label>
+                    <input id="stAppleIssuerID" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                  </div>
+                </div>
+                <div class="field" style="margin-top: 12px;">
+                  <label for="stAppleP8Path">API 密钥（.p8）</label>
+                  <div class="input-with-btn">
+                    <input id="stAppleP8Path" type="text" placeholder="上传后自动填充，或填写服务器路径" />
+                    <button class="btn btn-outline btn-sm" type="button" onclick="triggerCertUpload('p8', '.p8')">上传 .p8</button>
+                  </div>
+                </div>
+              </div>
+
+              <div style="border-top: 1px solid var(--border); padding-top: 16px;">
+                <h3 class="section-title">Ad-Hoc 发布证书（.p12）</h3>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="stAppleP12Path">.p12 证书文件</label>
+                    <div class="input-with-btn">
+                      <input id="stAppleP12Path" type="text" placeholder="上传后自动填充，或填写服务器路径" />
+                      <button class="btn btn-outline btn-sm" type="button" onclick="triggerCertUpload('p12', '.p12')">上传 .p12</button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="stAppleP12Pass">P12 证书密码 <span id="stP12PassBadge" class="pill pill-on hidden" style="margin-left:6px; font-size:11px;">已配置</span></label>
+                    <input id="stAppleP12Pass" type="password" placeholder="留空表示不修改已保存密码" autocomplete="new-password" />
+                  </div>
+                </div>
+              </div>
+
+              <div style="border-top: 1px solid var(--border); padding-top: 16px;">
+                <h3 class="section-title">描述文件与设备池参数</h3>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="stBundlePattern">Bundle ID 匹配模式</label>
+                    <input id="stBundlePattern" type="text" placeholder="例如：com.yourname.*" />
+                    <div class="field-hint">配置通配符 Bundle ID 可一套描述文件签名多个应用。</div>
+                  </div>
+                  <div class="field">
+                    <label for="stProfileName">Profile Name</label>
+                    <input id="stProfileName" type="text" placeholder="OTApp_Wildcard_AdHoc" />
+                  </div>
+                  <div class="field">
+                    <label for="stMaxDevices">设备池上限（Max Devices）</label>
+                    <input id="stMaxDevices" type="text" inputmode="numeric" placeholder="100" />
+                  </div>
+                  <div class="field">
+                    <label for="stStaticProv">静态 .mobileprovision（可选，跳过 Apple API）</label>
+                    <div class="input-with-btn">
+                      <input id="stStaticProv" type="text" placeholder="留空则通过 Apple API 自动同步" />
+                      <button class="btn btn-outline btn-sm" type="button" onclick="triggerCertUpload('mobileprovision', '.mobileprovision')">上传</button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="stBundleResID">BundleID Resource ID（可选指定）</label>
+                    <input id="stBundleResID" type="text" placeholder="留空自动匹配" />
+                  </div>
+                  <div class="field">
+                    <label for="stCertID">Certificate ID（可选指定）</label>
+                    <input id="stCertID" type="text" placeholder="留空自动匹配" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Mobileconfig Tab -->
+            <div id="stPaneMobileconfig" class="hidden" style="display:flex; flex-direction:column; gap:18px;">
+              <div>
+                <h3 class="section-title">UDID 描述文件展示与签名</h3>
+                <p class="section-desc">iOS 安装时会展示组织名称；配置域名 SSL 证书对其 S/MIME 签名后可消除「未验证」警告（需系统已安装 openssl）。</p>
+                <div class="field" style="margin-bottom: 14px;">
+                  <label for="stMcOrg">显示组织名称（Organization）</label>
+                  <input id="stMcOrg" type="text" placeholder="App Distribution" />
+                </div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="stMcSignCert">签名证书（sign_cert）</label>
+                    <div class="input-with-btn">
+                      <input id="stMcSignCert" type="text" placeholder="可选 PEM 证书" />
+                      <button class="btn btn-outline btn-sm" type="button" onclick="triggerCertUpload('sign_cert', '.pem,.crt,.cer')">上传</button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="stMcSignKey">签名私钥（sign_key）</label>
+                    <div class="input-with-btn">
+                      <input id="stMcSignKey" type="text" placeholder="可选 PEM 私钥" />
+                      <button class="btn btn-outline btn-sm" type="button" onclick="triggerCertUpload('sign_key', '.pem,.key')">上传</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="field" style="margin-top: 12px;">
+                  <label for="stMcSignChain">中间证书链（sign_chain，可选）</label>
+                  <div class="input-with-btn">
+                    <input id="stMcSignChain" type="text" placeholder="可选中间 CA 证书链" />
+                    <button class="btn btn-outline btn-sm" type="button" onclick="triggerCertUpload('sign_chain', '.pem,.crt,.cer')">上传</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Backups Tab -->
+            <div id="stPaneBackups" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                <div>
+                  <h3 class="section-title">SQLite 在线滚动备份（VACUUM INTO）</h3>
+                  <p class="section-desc" style="margin-bottom:0;">保留当前主库与最近两次一致性校验快照（上一次 <code>dist.db.bak.1</code>、上上次 <code>dist.db.bak.2</code>），每 6 小时及删除应用前自动轮转。</p>
+                </div>
+                <button id="backupNowBtn" class="btn btn-primary btn-sm" type="button" onclick="createBackupNow()">立即备份并轮转</button>
+              </div>
+              <div class="table-card">
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>槽位</th>
+                        <th>文件名</th>
+                        <th>大小</th>
+                        <th>更新时间</th>
+                        <th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody id="backupsTableBody">
+                      <tr><td colspan="5" style="text-align:center; color: var(--text-muted); padding: 24px;">加载中...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div id="stSaveRow" style="display: flex; justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--border);">
+              <button id="saveSettingsBtn" class="btn btn-primary" type="submit">保存设置</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right-side Upload Drawer (AppFileUpload style) -->
+  <div id="uploadDrawer" class="drawer-panel-backdrop hidden" onclick="if(event.target===this) closeUploadDrawer()">
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <h2 id="uploadDrawerTitle">上传新应用</h2>
+        <button class="btn btn-ghost btn-icon" type="button" onclick="closeUploadDrawer()">✕</button>
+      </div>
+      <form id="uploadForm" class="drawer-body" onsubmit="handleUpload(event)">
+        <div class="field">
+          <label>选择安装包（.apk 或 .ipa）*</label>
+          <div id="dropzone" class="dropzone" onclick="document.getElementById('pkgFile').click()">
+            <div style="font-weight: 600; margin-bottom: 4px;">点击选择或拖拽文件到此</div>
+            <div style="font-size: 12.5px; color: var(--text-muted);">自动识别 Android APK 与 iOS IPA，解析包名、版本号及图标</div>
+          </div>
+          <input id="pkgFile" type="file" accept=".ipa,.apk,application/vnd.android.package-archive" class="hidden" onchange="onPkgSelected(this.files)" />
+          <div id="pkgPreview" class="file-preview-pill hidden"></div>
+        </div>
+
+        <div class="field">
+          <label for="uploadAppName">应用名称（可选覆盖）</label>
+          <input id="uploadAppName" type="text" placeholder="留空则自动从安装包解析" />
+        </div>
+
+        <div class="field">
+          <label for="uploadReleaseNotes">更新日志（可选，展示在安装落地页）</label>
+          <textarea id="uploadReleaseNotes" rows="4" placeholder="例如：修复已知问题，优化启动速度..."></textarea>
+        </div>
+
+        <div class="field">
+          <label for="iconFile">自定义图标 PNG（可选覆盖）</label>
+          <input id="iconFile" type="file" accept="image/png" style="font-size: 13px;" />
+        </div>
+
+        <div id="uploadProgressWrap" class="hidden">
+          <div style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 6px;" id="uploadProgressText">上传中 0%</div>
+          <div class="progress-track"><div id="uploadProgressBar" class="progress-fill" style="width: 0%"></div></div>
+        </div>
+
+        <div style="margin-top: auto; display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border);">
+          <button class="btn btn-outline" type="button" onclick="closeUploadDrawer()">取消</button>
+          <button id="uploadBtn" class="btn btn-primary" type="submit">上传并解析</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit App Info Modal -->
+  <div id="projectModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeProjectModal()">
+    <div class="modal modal-left" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle">
+      <div class="project-head">
+        <h3 id="projectModalTitle">新建项目</h3>
+        <button class="btn btn-ghost btn-icon" type="button" onclick="closeProjectModal()" aria-label="关闭">✕</button>
+      </div>
+      <form onsubmit="saveProject(event)" style="display: flex; flex-direction: column; gap: 14px;">
+        <div class="field">
+          <label for="projectNameInput">项目名称</label>
+          <input id="projectNameInput" type="text" required />
+        </div>
+        <div class="field">
+          <label for="projectSlugInput">项目链接名</label>
+          <input id="projectSlugInput" type="text" required maxlength="64" pattern="[A-Za-z0-9_\-]+" oninput="updateProjectPreview()" />
+          <div id="projectPathPreview" style="font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere;"></div>
+        </div>
+        <p id="projectFormError" role="alert" style="margin: 0; color: var(--danger);"></p>
+        <div class="project-actions" style="justify-content: flex-end;">
+          <button class="btn btn-outline" type="button" onclick="closeProjectModal()">取消</button>
+          <button id="projectSaveBtn" class="btn btn-primary" type="submit">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="editModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeEditModal()">
+    <div class="modal modal-left">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
+        <h3 id="editAppTitle" style="margin: 0; font-size: 16px; font-weight: 600;">编辑应用信息</h3>
+        <button class="btn btn-ghost btn-icon" type="button" onclick="closeEditModal()">✕</button>
+      </div>
+      <form onsubmit="submitEditInfo(event)" style="display: flex; flex-direction: column; gap: 14px;">
+        <div id="editAppNameField" class="field">
+          <label for="editNameInput">应用名称 *</label>
+          <input id="editNameInput" type="text" required />
+        </div>
+        <div id="editAppSlugField" class="field">
+          <label id="editSlugLabel" for="editSlugInput">自定义分享地址</label>
+          <input id="editSlugInput" type="text" required maxlength="64" pattern="[A-Za-z0-9_\-]+" oninput="this.setCustomValidity('')" />
+          <div id="editSlugHint" style="font-size:12px; color:var(--text-muted); margin-top:4px;">请输入 1 至 64 个字符，仅支持英文字母、数字、下划线和连字符。</div>
+        </div>
+        <div id="editAppProjectHint" class="project-meta hidden">应用名称和分享地址由项目管理。</div>
+        <div id="editAppError" role="alert" style="color: var(--danger);"></div>
+        <div class="field">
+          <label for="editNotesInput">更新日志</label>
+          <textarea id="editNotesInput" rows="4" placeholder="暂无更新说明"></textarea>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px;">
+          <button class="btn btn-outline" type="button" onclick="closeEditModal()">取消</button>
+          <button id="editSaveBtn" class="btn btn-primary" type="submit">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Releases History Modal -->
+  <div id="releasesModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeReleasesModal()">
+    <div class="modal modal-left" style="max-width: 680px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;">
+        <div>
+          <h3 style="margin: 0; font-size: 16px; font-weight: 600;" id="relModalTitle">版本管理</h3>
+          <div style="font-size: 12px; color: var(--text-muted);" id="relModalSub"></div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button id="relUploadNewBtn" class="btn btn-primary btn-sm" type="button">+ 上传新版本</button>
+          <button class="btn btn-ghost btn-icon" type="button" onclick="closeReleasesModal()">✕</button>
+        </div>
+      </div>
+
+      <form id="relEditBox" class="hidden" onsubmit="submitReleaseEdit(event)" style="border: 1px solid var(--acc-border); background: var(--acc-soft); border-radius: 10px; padding: 14px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="font-size: 13px; font-weight: 600;">编辑版本信息（修改版本号后将自动重命名安装包文件）</div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="relEditVersion">版本号 (Version) *</label>
+            <input id="relEditVersion" type="text" required />
+          </div>
+          <div class="field">
+            <label for="relEditBuild">Build 号 *</label>
+            <input id="relEditBuild" type="text" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="relEditNotes">更新日志</label>
+          <textarea id="relEditNotes" rows="3" placeholder="暂无更新说明"></textarea>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px;">
+          <button class="btn btn-outline btn-sm" type="button" onclick="cancelReleaseEdit()">取消</button>
+          <button id="relEditSaveBtn" class="btn btn-primary btn-sm" type="submit">保存并重命名</button>
+        </div>
+      </form>
+
+      <div id="relModalList" style="max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;"></div>
+    </div>
+  </div>
+
+  <!-- Per-App / Per-Release Signing Modal (iOS) -->
+  <div id="signingModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeSigningModal()">
+    <div class="modal modal-left" style="max-width: 480px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+        <div>
+          <h3 style="margin: 0; font-size: 16px; font-weight: 600;" id="sigModalTitle">应用独立签名配置</h3>
+          <div id="sigModalHint" style="font-size: 12px; color: var(--text-muted);">上传的证书将独立保存至 <code>data/certs/{app_id}/app/</code>；留空则沿用全局配置。</div>
+        </div>
+        <button class="btn btn-ghost btn-icon" type="button" onclick="closeSigningModal()">✕</button>
+      </div>
+      <form onsubmit="submitAppSigning(event)" style="display: flex; flex-direction: column; gap: 14px;">
+        <div class="field">
+          <label for="sigCertProfileID">关联全局证书版本（可选）</label>
+          <select id="sigCertProfileID">
+            <option value="0">沿用当前默认生效证书</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sigBundlePattern">专属 Bundle ID 匹配模式（可选）</label>
+          <input id="sigBundlePattern" type="text" placeholder="留空则使用全局 Bundle ID 模式" />
+        </div>
+        <div class="field">
+          <label for="sigP12File">专属 .p12 发布证书 <span id="sigP12Badge" class="pill pill-on hidden" style="font-size:11px; margin-left:6px;">已配置</span></label>
+          <input id="sigP12File" type="file" accept=".p12" style="font-size: 13px;" />
+          <label style="display:flex; align-items:center; gap:6px; margin-top:6px; font-size:12px; font-weight:400; color:var(--text-muted);">
+            <input id="sigClearP12" type="checkbox" /> 清除当前专属 .p12
+          </label>
+        </div>
+        <div class="field">
+          <label for="sigP12Pass">专属 P12 密码 <span id="sigPassBadge" class="pill pill-on hidden" style="font-size:11px; margin-left:6px;">已配置</span></label>
+          <input id="sigP12Pass" type="password" placeholder="留空表示保持原有密码或沿用上层" autocomplete="new-password" />
+        </div>
+        <div class="field">
+          <label for="sigProvFile">专属 .mobileprovision 描述文件 <span id="sigProvBadge" class="pill pill-on hidden" style="font-size:11px; margin-left:6px;">已配置</span></label>
+          <input id="sigProvFile" type="file" accept=".mobileprovision" style="font-size: 13px;" />
+          <label style="display:flex; align-items:center; gap:6px; margin-top:6px; font-size:12px; font-weight:400; color:var(--text-muted);">
+            <input id="sigClearProv" type="checkbox" /> 清除当前专属描述文件
+          </label>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border);">
+          <button class="btn btn-outline" type="button" onclick="closeSigningModal()">取消</button>
+          <button id="sigSaveBtn" class="btn btn-primary" type="submit">保存签名配置</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Share / QR Modal -->
+  <div id="shareModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeShareModal()">
+    <div class="modal">
+      <h3 style="margin: 0 0 4px; font-size: 16px;" id="shareAppTitle">应用分享二维码</h3>
+      <div style="font-size: 12px; color: var(--text-muted);" id="shareAppSub"></div>
+      <img id="shareQRImg" class="qr-preview" src="" alt="分享二维码" />
+      <div id="shareURLBox" class="share-url-box"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="copyShareURL()">复制安装链接</button>
+        <a id="downloadQRBtn" class="btn btn-outline" href="#" download>下载海报图片</a>
+      </div>
+      <button class="btn btn-outline" style="width: 100%; margin-top: 8px;" onclick="closeShareModal()">关闭</button>
+    </div>
+  </div>
+
+  <input id="hiddenIconInput" type="file" accept="image/png" class="hidden" />
+  <input id="hiddenReleaseIconInput" type="file" accept="image/png" class="hidden" />
+  <input id="hiddenCertInput" type="file" class="hidden" />
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    let currentApps = [];
+    let currentProjects = [];
+    let viewedProjectID = 0;
+    let appsLoaded = false;
+    let appsRequestID = 0;
+    let editingProjectID = 0;
+    let currentView = "all"; // all | android | ios | devices | settings
+    let currentShareURL = "";
+    let sharingAppID = "";
+    let pendingTargetID = "";
+    let editingAppID = "";
+    let pendingCertKind = "";
+
+    function getThemePref() {
+      try { return localStorage.getItem('otapp-theme') || 'system'; } catch (_) { return 'system'; }
+    }
+
+    function applyTheme(pref) {
+      const dark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.toggle('appdark', dark);
+      const label = pref === 'dark' ? '深色' : (pref === 'light' ? '浅色' : '跟随系统');
+      const iconSvg = pref === 'dark'
+        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>'
+        : (pref === 'light'
+          ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>'
+          : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>');
+
+      const sideBtn = document.getElementById('sidebarThemeBtn');
+      if (sideBtn) sideBtn.innerHTML = iconSvg + ' <span>' + label + '</span>';
+      const loginBtn = document.getElementById('loginThemeBtn');
+      if (loginBtn) loginBtn.innerHTML = iconSvg;
+    }
+
+    function cycleTheme() {
+      const order = ['system', 'light', 'dark'];
+      const cur = getThemePref();
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      try { localStorage.setItem('otapp-theme', next); } catch (_) {}
+      applyTheme(next);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add("hidden"), 2500);
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return "-";
+      const units = ["B", "KB", "MB", "GB"];
+      let idx = 0;
+      let val = bytes;
+      while (val >= 1024 && idx < units.length - 1) {
+        val /= 1024;
+        idx++;
+      }
+      return (idx === 0 ? val : val.toFixed(1)) + " " + units[idx];
+    }
+
+    function toggleMobileSidebar(open) {
+      document.getElementById("sidebar").classList.toggle("open", open);
+      document.getElementById("mobileDrawerBackdrop").classList.toggle("hidden", !open);
+    }
+
+    async function apiResponse(response) {
+      const payload = await response.json();
+      return response.ok ? payload.data : { error: payload.message };
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const setup = form.dataset.setup === "true";
+      const username = document.getElementById("loginUsername").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const errEl = document.getElementById("loginError");
+      errEl.textContent = "";
+      const payload = { username, password };
+      if (setup) {
+        if (password !== document.getElementById("setupConfirmPassword").value) {
+          errEl.textContent = "两次输入的密码不一致";
+          return;
+        }
+        payload.setup_code = document.getElementById("setupCode").value.trim();
+      }
+      const submit = form.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        const resp = await fetch(setup ? "/api/admin/setup" : "/api/admin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (setup && (resp.ok || resp.status === 409)) {
+          location.reload();
+          return;
+        }
+        if (!resp.ok) {
+          const data = await apiResponse(resp).catch(() => ({}));
+          errEl.textContent = data.error || "请求失败，请重试";
+          return;
+        }
+        form.reset();
+        document.getElementById("loginView").classList.add("hidden");
+        document.getElementById("dashboardView").classList.remove("hidden");
+        syncProjectRoute();
+        await loadApps();
+      } catch {
+        errEl.textContent = "无法连接服务器，请重试";
+      } finally {
+        submit.disabled = false;
+      }
+    }
+
+    async function handleLogout() {
+      await fetch("/api/admin/logout", { method: "POST" });
+      location.reload();
+    }
+
+    function syncProjectRoute() {
+      const route = /^#projects(?:\/([1-9]\d*))?$/.exec(location.hash);
+      if (route) {
+        switchView("projects", Number(route[1] || 0), true);
+      } else if (currentView === "projects") {
+        switchView("all", 0, true);
+      }
+    }
+
+    window.addEventListener("hashchange", syncProjectRoute);
+
+    function switchView(view, projectID = 0, fromRoute = false) {
+      if (!fromRoute && (view === "projects" || currentView === "projects")) {
+        const hash = view === "projects" ? "#projects" : "";
+        if (location.hash !== hash) history.pushState(null, "", location.pathname + location.search + hash);
+      }
+      if (viewedProjectID !== projectID) document.getElementById("projectFeedback").textContent = "";
+      viewedProjectID = view === "projects" ? projectID : 0;
+      currentView = view;
+      toggleMobileSidebar(false);
+
+      const navMap = { all: "navAll", android: "navAndroid", ios: "navIOS", projects: "navProjects", devices: "navDevices", settings: "navSettings" };
+      Object.entries(navMap).forEach(([k, id]) => {
+        document.getElementById(id).classList.toggle("active", k === view);
+      });
+
+      const titles = {
+        all: "全部应用",
+        android: "Android 应用 (APK)",
+        ios: "iOS 应用 (IPA)",
+        projects: "项目管理",
+        devices: "iOS 设备池",
+        settings: "系统设置"
+      };
+      document.getElementById("pageTitle").textContent = titles[view] || "全部应用";
+
+      const isApps = view === "all" || view === "android" || view === "ios";
+      document.getElementById("appsPanel").classList.toggle("hidden", !isApps);
+      document.getElementById("projectsPanel").classList.toggle("hidden", view !== "projects");
+      document.getElementById("dashboardStats").classList.toggle("hidden", view === "projects");
+      document.getElementById("devicesPanel").classList.toggle("hidden", view !== "devices");
+      document.getElementById("settingsPanel").classList.toggle("hidden", view !== "settings");
+      document.getElementById("searchWrap").classList.toggle("hidden", !isApps);
+
+      if (view === "projects") {
+        renderProjects();
+      } else if (view === "devices") {
+        loadDevices();
+      } else if (view === "settings") {
+        loadSettings();
+      } else {
+        renderAppsTable();
+      }
+    }
+
+    function switchSettingsTab(tab) {
+      document.getElementById("stTabGeneral").classList.toggle("active", tab === "general");
+      document.getElementById("stTabApple").classList.toggle("active", tab === "apple");
+      document.getElementById("stTabMobileconfig").classList.toggle("active", tab === "mobileconfig");
+      document.getElementById("stTabBackups").classList.toggle("active", tab === "backups");
+
+      document.getElementById("stPaneGeneral").classList.toggle("hidden", tab !== "general");
+      document.getElementById("stPaneApple").classList.toggle("hidden", tab !== "apple");
+      document.getElementById("stPaneMobileconfig").classList.toggle("hidden", tab !== "mobileconfig");
+      document.getElementById("stPaneBackups").classList.toggle("hidden", tab !== "backups");
+      document.getElementById("stSaveRow").classList.toggle("hidden", tab === "backups");
+
+      if (tab === "backups") {
+        loadBackups();
+      } else if (tab === "apple") {
+        loadCertProfiles();
+      }
+    }
+
+    let certProfilesCache = [];
+
+    function toggleCertCreateBox(force) {
+      const box = document.getElementById("certVerCreateBox");
+      const show = typeof force === "boolean" ? force : box.classList.contains("hidden");
+      box.classList.toggle("hidden", !show);
+      if (show) {
+        document.getElementById("newCertName").value = "";
+        document.getElementById("newCertBundlePattern").value = "";
+        document.getElementById("newCertKeyID").value = "";
+        document.getElementById("newCertIssuerID").value = "";
+        document.getElementById("newCertP8File").value = "";
+        document.getElementById("newCertP12File").value = "";
+        document.getElementById("newCertP12Pass").value = "";
+        document.getElementById("newCertProvFile").value = "";
+      }
+    }
+
+    async function loadCertProfiles() {
+      const resp = await fetch("/api/admin/certs?scope=global");
+      if (!resp.ok) return;
+      const data = await apiResponse(resp);
+      certProfilesCache = data.certs || [];
+      renderCertProfiles();
+      populateSigningCertDropdown();
+    }
+
+    function renderCertProfiles() {
+      const el = document.getElementById("certProfilesList");
+      if (!el) return;
+      if (!certProfilesCache.length) {
+        el.innerHTML = '<div style="font-size:12.5px; color:var(--text-muted); padding:6px 2px;">暂无版本化证书记录，点击右上角「+ 新增证书版本」可创建并独立存放在 certs/global/v{id}/。</div>';
+        return;
+      }
+      el.innerHTML = certProfilesCache.map(c => {
+        const badge = c.is_active ? '<span class="pill pill-on" style="font-size:11px;">当前生效</span>' : '<span class="pill pill-off" style="font-size:11px;">备用</span>';
+        const bits = [
+          c.key_id ? `KeyID: ${escapeHtml(c.key_id)}` : '',
+          c.p8_path ? '.p8' : '',
+          c.p12_path ? '.p12' : '',
+          c.static_mobileprovision ? '.mobileprovision' : '',
+          c.bundle_id_pattern ? escapeHtml(c.bundle_id_pattern) : ''
+        ].filter(Boolean).join(' · ');
+        const actBtn = !c.is_active ? `<button class="btn btn-success btn-sm" type="button" onclick="activateCertProfile(${c.id})">启用</button>` : '';
+        const delBtn = !c.is_active ? `<button class="btn btn-danger btn-sm" type="button" onclick="deleteCertProfile(${c.id}, '${escapeHtml(c.name)}')">删除</button>` : '';
+        return `<div style="border:1px solid var(--border); border-radius:8px; padding:10px 12px; background:var(--surface); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <div style="min-width:0; flex:1;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span class="mono" style="font-size:12px; color:var(--text-muted);">v${c.id}</span>
+              <strong>${escapeHtml(c.name)}</strong>
+              ${badge}
+            </div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">${bits || '未上传文件'}</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            ${actBtn}
+            ${delBtn}
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    function populateSigningCertDropdown(selectedID) {
+      const sel = document.getElementById("sigCertProfileID");
+      if (!sel) return;
+      const cur = selectedID !== undefined ? String(selectedID || 0) : sel.value;
+      sel.innerHTML = '<option value="0">沿用上层/默认生效证书</option>' +
+        certProfilesCache.map(c => `<option value="${c.id}">v${c.id} · ${escapeHtml(c.name)}${c.is_active ? ' (当前全局)' : ''}</option>`).join("");
+      sel.value = cur || "0";
+    }
+
+    async function submitCreateCertProfile() {
+      const name = document.getElementById("newCertName").value.trim();
+      if (!name) {
+        alert("请输入证书版本名称");
+        return;
+      }
+      const fd = new FormData();
+      fd.append("name", name);
+      fd.append("scope", "global");
+      fd.append("bundle_id_pattern", document.getElementById("newCertBundlePattern").value.trim());
+      fd.append("key_id", document.getElementById("newCertKeyID").value.trim());
+      fd.append("issuer_id", document.getElementById("newCertIssuerID").value.trim());
+      fd.append("p12_password", document.getElementById("newCertP12Pass").value);
+      if (document.getElementById("newCertActivate").checked) fd.append("activate", "1");
+      const p8 = document.getElementById("newCertP8File").files;
+      if (p8.length) fd.append("p8", p8[0]);
+      const p12 = document.getElementById("newCertP12File").files;
+      if (p12.length) fd.append("p12", p12[0]);
+      const prov = document.getElementById("newCertProvFile").files;
+      if (prov.length) fd.append("mobileprovision", prov[0]);
+
+      const btn = document.getElementById("newCertSaveBtn");
+      btn.disabled = true;
+      try {
+        const resp = await fetch("/api/admin/certs", { method: "POST", body: fd });
+        const d = await apiResponse(resp).catch(() => ({}));
+        if (!resp.ok) {
+          alert(d.error || "保存证书版本失败");
+          return;
+        }
+        toggleCertCreateBox(false);
+        showToast("证书版本已保存");
+        await loadSettings();
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function activateCertProfile(id) {
+      const resp = await fetch(`/api/admin/certs/${id}/activate`, { method: "POST" });
+      const d = await apiResponse(resp).catch(() => ({}));
+      if (resp.ok) {
+        if (d.settings) fillSettingsForm(d.settings);
+        showToast("已切换当前生效全局证书");
+        loadCertProfiles();
+      } else {
+        alert(d.error || "切换证书版本失败");
+      }
+    }
+
+    async function deleteCertProfile(id, name) {
+      if (!confirm(`确认删除备用证书版本「${name}」及其目录下的证书文件？`)) return;
+      const resp = await fetch(`/api/admin/certs/${id}`, { method: "DELETE" });
+      if (resp.ok) {
+        showToast("已删除证书版本");
+        loadCertProfiles();
+      } else {
+        const d = await apiResponse(resp).catch(() => ({}));
+        alert(d.error || "删除证书失败");
+      }
+    }
+
+    async function loadBackups() {
+      const resp = await fetch("/api/admin/backups");
+      if (!resp.ok) return;
+      const data = await apiResponse(resp);
+      const list = data.backups || [];
+      const tbody = document.getElementById("backupsTableBody");
+      tbody.innerHTML = list.map(b => {
+        const sizeText = b.exists ? formatBytes(b.size) : "-";
+        const timeText = b.exists && b.updated_at ? new Date(b.updated_at).toLocaleString() : "暂无";
+        const badge = b.exists
+          ? '<span class="pill pill-on">可用</span>'
+          : '<span class="pill pill-off">空</span>';
+        const dlBtn = b.exists
+          ? `<a class="btn btn-outline btn-sm" href="/api/admin/backups/${encodeURIComponent(b.slot)}/download">下载</a>`
+          : '-';
+        return `<tr>
+          <td><strong>${escapeHtml(b.label)}</strong> ${badge}</td>
+          <td class="mono">${escapeHtml(b.file_name)}</td>
+          <td>${sizeText}</td>
+          <td style="font-size: 12.5px; color: var(--text-muted);">${escapeHtml(timeText)}</td>
+          <td>${dlBtn}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function createBackupNow() {
+      const btn = document.getElementById("backupNowBtn");
+      btn.disabled = true;
+      try {
+        const resp = await fetch("/api/admin/backups", { method: "POST" });
+        if (resp.ok) {
+          showToast("数据库在线快照备份与轮转完成");
+          loadBackups();
+        } else {
+          const d = await apiResponse(resp).catch(() => ({}));
+          alert(d.error || "备份失败");
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function fillSettingsForm(s) {
+      if (!s) return;
+      document.getElementById("stDomain").value = s.domain || "";
+      document.getElementById("stCacheDays").value = s.signed_cache_days || 7;
+      document.getElementById("stAdminUsername").value = s.admin_username || "";
+      document.getElementById("stNewPassword").value = "";
+      document.getElementById("stNewPasswordConfirm").value = "";
+      document.getElementById("stAppleKeyID").value = s.apple_key_id || "";
+      document.getElementById("stAppleIssuerID").value = s.apple_issuer_id || "";
+      document.getElementById("stAppleP8Path").value = s.apple_p8_path || "";
+      document.getElementById("stAppleP12Path").value = s.apple_p12_path || "";
+      document.getElementById("stAppleP12Pass").value = "";
+      document.getElementById("stP12PassBadge").classList.toggle("hidden", !s.has_p12_password);
+      document.getElementById("stBundlePattern").value = s.apple_bundle_id_pattern || "";
+      document.getElementById("stProfileName").value = s.apple_profile_name || "";
+      document.getElementById("stMaxDevices").value = s.apple_max_devices || 100;
+      document.getElementById("stStaticProv").value = s.apple_static_mobileprovision || "";
+      document.getElementById("stBundleResID").value = s.apple_bundle_id_resource_id || "";
+      document.getElementById("stCertID").value = s.apple_cert_id || "";
+      document.getElementById("stMcOrg").value = s.mobileconfig_organization || "";
+      document.getElementById("stMcSignCert").value = s.mobileconfig_sign_cert || "";
+      document.getElementById("stMcSignKey").value = s.mobileconfig_sign_key || "";
+      document.getElementById("stMcSignChain").value = s.mobileconfig_sign_chain || "";
+    }
+
+    async function loadSettings() {
+      const resp = await fetch("/api/admin/settings");
+      if (resp.status === 401) {
+        location.reload();
+        return;
+      }
+      if (!resp.ok) return;
+      const data = await apiResponse(resp);
+      fillSettingsForm(data.settings);
+      loadCertProfiles();
+    }
+
+    async function saveSettings(e) {
+      e.preventDefault();
+      const newPw = document.getElementById("stNewPassword").value.trim();
+      const newPw2 = document.getElementById("stNewPasswordConfirm").value.trim();
+      if (newPw !== "" || newPw2 !== "") {
+        if (newPw.length < 4) {
+          alert("新管理员密码至少需要 4 位字符");
+          return;
+        }
+        if (newPw !== newPw2) {
+          alert("两次输入的新密码不一致");
+          return;
+        }
+      }
+
+      const adminUsername = document.getElementById("stAdminUsername").value.trim();
+      if (!adminUsername) {
+        alert("管理员账号不能为空");
+        return;
+      }
+
+      const payload = {
+        domain: document.getElementById("stDomain").value.trim(),
+        admin_username: adminUsername,
+        signed_cache_days: parseInt(document.getElementById("stCacheDays").value, 10) || 7,
+        apple_key_id: document.getElementById("stAppleKeyID").value.trim(),
+        apple_issuer_id: document.getElementById("stAppleIssuerID").value.trim(),
+        apple_p8_path: document.getElementById("stAppleP8Path").value.trim(),
+        apple_p12_path: document.getElementById("stAppleP12Path").value.trim(),
+        apple_bundle_id_pattern: document.getElementById("stBundlePattern").value.trim(),
+        apple_profile_name: document.getElementById("stProfileName").value.trim(),
+        apple_max_devices: parseInt(document.getElementById("stMaxDevices").value, 10) || 100,
+        apple_static_mobileprovision: document.getElementById("stStaticProv").value.trim(),
+        apple_bundle_id_resource_id: document.getElementById("stBundleResID").value.trim(),
+        apple_cert_id: document.getElementById("stCertID").value.trim(),
+        mobileconfig_organization: document.getElementById("stMcOrg").value.trim(),
+        mobileconfig_sign_cert: document.getElementById("stMcSignCert").value.trim(),
+        mobileconfig_sign_key: document.getElementById("stMcSignKey").value.trim(),
+        mobileconfig_sign_chain: document.getElementById("stMcSignChain").value.trim(),
+      };
+      if (newPw !== "") {
+        payload.new_password = newPw;
+      }
+      const p12Pass = document.getElementById("stAppleP12Pass").value;
+      if (p12Pass !== "") {
+        payload.apple_p12_password = p12Pass;
+      }
+
+      const btn = document.getElementById("saveSettingsBtn");
+      btn.disabled = true;
+      try {
+        const resp = await fetch("/api/admin/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await apiResponse(resp).catch(() => ({}));
+        if (!resp.ok) {
+          alert(data.error || "保存失败");
+          return;
+        }
+        fillSettingsForm(data.settings);
+        showToast("设置已保存至 SQLite 并立即生效");
+        loadApps();
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function triggerCertUpload(kind, accept) {
+      pendingCertKind = kind;
+      const input = document.getElementById("hiddenCertInput");
+      input.accept = accept || "";
+      input.value = "";
+      input.click();
+    }
+
+    document.getElementById("hiddenCertInput").addEventListener("change", async (e) => {
+      if (!e.target.files.length || !pendingCertKind) return;
+      const fd = new FormData();
+      fd.append("kind", pendingCertKind);
+      fd.append("file", e.target.files[0]);
+      showToast("正在上传证书文件...");
+      const resp = await fetch("/api/admin/settings/upload-cert", { method: "POST", body: fd });
+      const data = await apiResponse(resp).catch(() => ({}));
+      if (resp.ok) {
+        fillSettingsForm(data.settings);
+        showToast("证书已保存并自动绑定路径");
+      } else {
+        alert(data.error || "上传证书失败");
+      }
+    });
+
+    async function loadApps() {
+      const requestID = ++appsRequestID;
+      let data;
+      try {
+        const resp = await fetch("/api/admin/apps", { cache: "no-store" });
+        if (requestID !== appsRequestID) return false;
+        if (resp.status === 401) {
+          document.getElementById("dashboardView").classList.add("hidden");
+          document.getElementById("loginView").classList.remove("hidden");
+          return false;
+        }
+        if (!resp.ok) throw new Error("Could not load apps");
+        data = await apiResponse(resp);
+      } catch {
+        if (requestID === appsRequestID) showToast("刷新失败，请重试。");
+        return false;
+      }
+      if (requestID !== appsRequestID) return false;
+      currentApps = data.apps || [];
+      currentProjects = data.projects || [];
+      appsLoaded = true;
+      const projectFilter = document.getElementById("projectFilter");
+      const selectedProject = projectFilter.value;
+      projectFilter.replaceChildren(new Option("全部项目", ""), new Option("未关联项目", "0"),
+        ...currentProjects.map(project => new Option(project.name, String(project.id))));
+      if ([...projectFilter.options].some(option => option.value === selectedProject)) projectFilter.value = selectedProject;
+      renderProjects();
+
+      const androidCount = currentApps.filter(a => a.platform === "android").length;
+      const iosCount = currentApps.length - androidCount;
+
+      document.getElementById("countAll").textContent = currentApps.length;
+      document.getElementById("countAndroid").textContent = androidCount;
+      document.getElementById("countIOS").textContent = iosCount;
+
+      document.getElementById("statApps").textContent = currentApps.length;
+      document.getElementById("statAppsBreakdown").textContent = `Android ${androidCount} · iOS ${iosCount}`;
+
+      const devCount = data.device_count || 0;
+      const maxDev = data.max_devices || 100;
+      document.getElementById("countDevices").textContent = `${devCount}/${maxDev}`;
+      document.getElementById("statDevices").textContent = devCount;
+      document.getElementById("statMaxDevices").textContent = maxDev;
+      const pct = Math.min(100, Math.round((devCount / maxDev) * 100));
+      const bar = document.getElementById("deviceProgress");
+      bar.style.width = pct + "%";
+      bar.style.background = pct >= 90 ? "var(--danger)" : "var(--acc)";
+
+      renderAppsTable();
+      if (sharingAppID) renderShareModal(sharingAppID);
+      return true;
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !document.getElementById("dashboardView").classList.contains("hidden")) loadApps();
+    });
+
+    function platformBadgeHtml(platform) {
+      if (platform === "android") {
+        return `<span class="platform-badge">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C4.8 10.85 3.68 12.66 3.5 14.7h17c-.18-2.04-1.3-3.85-2.9-5.22zM9 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5zm6 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5z"/></svg>
+          Android
+        </span>`;
+      }
+      return `<span class="platform-badge">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-.115 1.85-.99 2.97 1.07.08 2.16-.54 2.82-1.34z"/></svg>
+        iOS
+      </span>`;
+    }
+
+    function renderAppsTable() {
+      const project = document.getElementById("projectFilter").value;
+      const q = (document.getElementById("searchInput").value || "").trim().toLowerCase();
+      const filtered = currentApps.filter(a => {
+        const plat = a.platform || "ios";
+        if (project && String(a.project_id || 0) !== project) return false;
+        if (currentView === "android" && plat !== "android") return false;
+        if (currentView === "ios" && plat !== "ios") return false;
+        if (!q) return true;
+        return (a.name || "").toLowerCase().includes(q)
+          || (a.bundle_id || "").toLowerCase().includes(q)
+          || (a.id || "").toLowerCase().includes(q)
+          || (a.project_slug || a.share_slug || "").toLowerCase().includes(q)
+          || (currentProjects.find(project => project.id === a.project_id)?.name || "").toLowerCase().includes(q);
+      });
+
+      document.getElementById("appsToolbarSummary").textContent = `显示 ${filtered.length} 个应用`;
+      const tbody = document.getElementById("appsTableBody");
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7">
+          <div class="empty-state">
+            <div style="font-weight: 600; color: var(--text);">${q ? "未找到匹配的应用" : "暂无应用"}</div>
+            <div style="font-size: 13px;">${q ? "尝试清除搜索关键词。" : "点击右上角「上传应用」，支持 .apk 与 .ipa 安装包。"}</div>
+            ${q ? "" : '<button class="btn btn-outline btn-sm" onclick="openUploadDrawer()">立即上传</button>'}
+          </div>
+        </td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(app => {
+        const plat = app.platform || "ios";
+        const iconHtml = app.icon_path
+          ? `<img class="app-thumb" src="/icons/${encodeURIComponent(app.id)}.png?t=${Date.now()}" alt="" />`
+          : `<div class="app-thumb-empty">${escapeHtml((app.name || "A").slice(0, 1).toUpperCase())}</div>`;
+        const statusPill = app.status === 1
+          ? '<span class="pill pill-on">分发中</span>'
+          : '<span class="pill pill-off">已下架</span>';
+        const toggleBtn = app.status === 1
+          ? `<button class="btn btn-warning btn-sm" onclick="toggleStatus('${app.id}', 0, this)">下架</button>`
+          : `<button class="btn btn-success btn-sm" onclick="toggleStatus('${app.id}', 1, this)">启用</button>`;
+        const sharePath = appSharePath(app);
+        const projectName = currentProjects.find(project => project.id === app.project_id)?.name;
+        const sizeText = formatBytes(app.file_size);
+        const created = (app.created_at || "").replace("T", " ").slice(0, 16);
+
+        return `
+          <tr>
+            <td>
+              <div class="app-cell">
+                ${iconHtml}
+                <div style="min-width: 0;">
+                  <div style="font-weight: 600;">${escapeHtml(app.name)}</div>
+                  <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(projectName || created)}</div>
+                </div>
+              </div>
+            </td>
+            <td>${platformBadgeHtml(plat)}</td>
+            <td>
+              <div style="font-weight: 600;">v${escapeHtml(app.version)} <span style="font-weight: 400; color: var(--text-muted);">(${escapeHtml(app.build)})</span></div>
+              <div style="font-size: 12px; color: var(--text-muted);">${sizeText}${app.file_name ? ' · ' + escapeHtml(app.file_name) : ''}</div>
+            </td>
+            <td class="mono">${escapeHtml(app.bundle_id)}</td>
+            <td>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <a class="link-chip" href="${sharePath}" target="_blank">${sharePath}</a>
+                <button class="btn btn-ghost btn-sm" style="padding: 2px 6px;" onclick="copyText('${sharePath}', true)" title="复制完整链接">复制</button>
+              </div>
+            </td>
+            <td>${statusPill}</td>
+            <td>
+              <div class="actions">
+                <button class="btn btn-primary btn-sm" onclick="openShareModal('${app.id}')">分享</button>
+                <button class="btn btn-outline btn-sm" onclick="openReleasesModal('${app.id}')">版本</button>
+                ${plat === "ios" ? `<button class="btn btn-outline btn-sm" onclick="openSigningModal('${app.id}')">证书</button>` : ""}
+                <button class="btn btn-outline btn-sm" onclick="openEditModal('${app.id}')">${app.project_id ? "更新日志" : "编辑"}</button>
+                <button class="btn btn-outline btn-sm" onclick="triggerReplacePackage('${app.id}', '${plat}')">更新包</button>
+                <button class="btn btn-outline btn-sm" onclick="triggerIconUpload('${app.id}')">换图标</button>
+                ${toggleBtn}
+                <button class="btn btn-danger btn-sm" onclick="deleteApp('${app.id}', '${escapeHtml(app.name)}')">删除</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function loadDevices() {
+      const resp = await fetch("/api/admin/devices");
+      if (!resp.ok) return;
+      const data = await apiResponse(resp);
+      const list = data.devices || [];
+      const tbody = document.getElementById("devicesTableBody");
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color: var(--text-muted); padding: 32px;">暂无已注册 iOS 设备</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(d => `
+        <tr>
+          <td class="mono">${escapeHtml(d.udid)}</td>
+          <td>${escapeHtml(d.product || "-")}</td>
+          <td>${escapeHtml(d.os_version || "-")}</td>
+          <td style="color: var(--text-muted); font-size: 12.5px;">${escapeHtml((d.registered_at || "").replace("T", " ").slice(0, 19))}</td>
+        </tr>
+      `).join("");
+    }
+
+    /* Upload Drawer */
+    let uploadTargetID = "";
+    function openUploadDrawer(id = "", platform = "") {
+      uploadTargetID = id;
+      document.getElementById("uploadForm").reset();
+      const uploadName = document.getElementById("uploadAppName");
+      const nameLocked = !!currentApps.find(app => app.id === id)?.project_id;
+      uploadName.disabled = nameLocked;
+      uploadName.closest(".field").classList.toggle("hidden", nameLocked);
+      document.getElementById("pkgPreview").classList.add("hidden");
+      document.getElementById("uploadDrawerTitle").textContent = id ? "更新安装包" : "上传新应用";
+      document.getElementById("uploadBtn").textContent = id ? "上传并更新" : "上传并解析";
+      document.getElementById("pkgFile").accept = !id ? ".ipa,.apk,application/vnd.android.package-archive" : (platform === "android" ? ".apk,application/vnd.android.package-archive" : ".ipa");
+      document.getElementById("uploadDrawer").classList.remove("hidden");
+    }
+
+    function closeUploadDrawer() {
+      document.getElementById("uploadDrawer").classList.add("hidden");
+    }
+
+    function onPkgSelected(files) {
+      const preview = document.getElementById("pkgPreview");
+      if (!files || !files.length) {
+        preview.classList.add("hidden");
+        return;
+      }
+      const f = files[0];
+      const lower = (f.name || "").toLowerCase();
+      const plat = lower.endsWith(".apk") ? "android" : (lower.endsWith(".ipa") ? "ios" : "");
+      const badge = plat ? platformBadgeHtml(plat) : '<span class="platform-badge">安装包</span>';
+      preview.innerHTML = `<div style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+          <strong>${escapeHtml(f.name)}</strong>
+          <div style="font-size:12px; color:var(--text-muted);">${formatBytes(f.size)}</div>
+        </div>
+        ${badge}`;
+      preview.classList.remove("hidden");
+    }
+
+    (function initDropzone() {
+      const dz = document.getElementById("dropzone");
+      const input = document.getElementById("pkgFile");
+      if (!dz || !input) return;
+      ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => {
+        e.preventDefault();
+        dz.classList.add("dragover");
+      }));
+      ["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => {
+        e.preventDefault();
+        dz.classList.remove("dragover");
+      }));
+      dz.addEventListener("drop", e => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          input.files = e.dataTransfer.files;
+          onPkgSelected(input.files);
+        }
+      });
+    })();
+
+    function handleUpload(e) {
+      e.preventDefault();
+      const pkgInput = document.getElementById("pkgFile");
+      const iconInput = document.getElementById("iconFile");
+      if (!pkgInput.files.length) {
+        alert("请先选择 .ipa 或 .apk 文件");
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("package", pkgInput.files[0]);
+      const customName = document.getElementById("uploadAppName").value.trim();
+      if (customName) formData.append("name", customName);
+      const notes = document.getElementById("uploadReleaseNotes").value.trim();
+      if (notes) formData.append("release_notes", notes);
+      if (iconInput.files.length) formData.append("icon", iconInput.files[0]);
+
+      const btn = document.getElementById("uploadBtn");
+      const wrap = document.getElementById("uploadProgressWrap");
+      const bar = document.getElementById("uploadProgressBar");
+      const text = document.getElementById("uploadProgressText");
+
+      btn.disabled = true;
+      wrap.classList.remove("hidden");
+
+      const xhr = new XMLHttpRequest();
+      xhr.open(uploadTargetID ? "PUT" : "POST", uploadTargetID ? `/api/admin/apps/${encodeURIComponent(uploadTargetID)}/package` : "/api/admin/apps");
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable) {
+          const pct = Math.round((ev.loaded / ev.total) * 100);
+          bar.style.width = pct + "%";
+          text.textContent = pct < 100 ? `上传中 ${pct}%` : "正在解析安装包与提取图标...";
+        }
+      };
+      xhr.onload = async () => {
+        btn.disabled = false;
+        wrap.classList.add("hidden");
+        bar.style.width = "0%";
+        if (xhr.status >= 200 && xhr.status < 300) {
+          document.getElementById("uploadForm").reset();
+          document.getElementById("pkgPreview").classList.add("hidden");
+          closeUploadDrawer();
+          if (await loadApps()) showToast("应用上传并解析成功！");
+        } else {
+          let msg = "上传失败";
+          try { msg = JSON.parse(xhr.responseText).message || msg; } catch (_) {}
+          alert(msg);
+        }
+      };
+      xhr.onerror = () => {
+        btn.disabled = false;
+        wrap.classList.add("hidden");
+        alert("网络错误，上传中断");
+      };
+      xhr.send(formData);
+    }
+
+    /* Releases & Per-App Signing Modals */
+    let releasesModalAppID = "";
+    let currentReleasesCache = [];
+    let editingReleaseID = 0;
+
+    async function openReleasesModal(id) {
+      const app = currentApps.find(a => a.id === id);
+      if (!app) return;
+      releasesModalAppID = id;
+      editingReleaseID = 0;
+      document.getElementById("relEditBox").classList.add("hidden");
+      document.getElementById("relModalTitle").textContent = app.name + " · 版本管理";
+      document.getElementById("relModalSub").textContent = `${app.platform === "android" ? "Android" : "iOS"} · ${app.bundle_id}`;
+      document.getElementById("relUploadNewBtn").onclick = () => {
+        closeReleasesModal();
+        triggerReplacePackage(app.id, app.platform || "ios");
+      };
+      const listEl = document.getElementById("relModalList");
+      listEl.innerHTML = '<div style="color: var(--text-muted); padding: 16px;">加载中...</div>';
+      document.getElementById("releasesModal").classList.remove("hidden");
+
+      const resp = await fetch(`/api/admin/apps/${id}/releases`, { cache: "no-store" });
+      if (!resp.ok) {
+        listEl.innerHTML = '<div style="color: var(--danger); padding: 16px;">加载版本列表失败</div>';
+        return;
+      }
+      const data = await apiResponse(resp);
+      const latestApp = data.app || app;
+      const releases = data.releases || [];
+      currentReleasesCache = releases;
+      if (releases.length === 0) {
+        listEl.innerHTML = '<div style="color: var(--text-muted); padding: 16px;">暂无版本记录</div>';
+        return;
+      }
+      listEl.innerHTML = releases.map((r, idx) => {
+        const isActive = (latestApp.active_release_id > 0 && r.id === latestApp.active_release_id) || (latestApp.active_release_id === 0 && idx === 0);
+        const badge = isActive ? '<span class="pill pill-on" style="font-size:11px;">当前分发</span>' : '';
+        const certBadge = (r.cert_profile_id > 0 || r.custom_p12_path || r.custom_mobileprovision)
+          ? `<span class="pill" style="font-size:11px; background:var(--acc-soft); color:var(--acc);">${r.custom_p12_path ? '独立证书' : ('证书v' + r.cert_profile_id)}</span>`
+          : '';
+        const iconThumb = r.icon_path
+          ? `<img src="/icons/${encodeURIComponent(latestApp.id)}/${r.id}.png?t=${Date.now()}" alt="" style="width:36px; height:36px; border-radius:8px; object-fit:cover; border:1px solid var(--border); flex-shrink:0;" />`
+          : `<div class="app-thumb-empty" style="width:36px; height:36px; border-radius:8px;">${escapeHtml((latestApp.name || "A").slice(0, 1).toUpperCase())}</div>`;
+        const dl = latestApp.platform === "android"
+          ? `<a class="btn btn-outline btn-sm" href="/api/admin/apps/${encodeURIComponent(latestApp.id)}/releases/${r.id}/download">下载</a>`
+          : '';
+        const sigBtn = latestApp.platform === "ios"
+          ? `<button class="btn btn-outline btn-sm" type="button" onclick="openSigningModal('${latestApp.id}', ${r.id})">证书</button>`
+          : '';
+        const activateBtn = !isActive
+          ? `<button class="btn btn-success btn-sm" type="button" onclick="activateRelease(${r.id})">设为当前</button>`
+          : '';
+        const delBtn = !isActive
+          ? `<button class="btn btn-danger btn-sm" type="button" onclick="deleteRelease(${r.id}, '${escapeHtml(r.version)}')">删除</button>`
+          : '';
+        return `<div style="border:1px solid var(--border); border-radius:8px; padding:12px;">
+          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:flex-start; gap:10px; min-width:0; flex:1;">
+              ${iconThumb}
+              <div style="min-width:0; flex:1;">
+                <strong>v${escapeHtml(r.version)}</strong> <span style="color:var(--text-muted);">(${escapeHtml(r.build)})</span> ${badge} ${certBadge}
+                <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">
+                  ${escapeHtml((r.created_at || "").replace("T", " ").slice(0, 19))} · ${formatBytes(r.file_size)}${r.file_name ? " · <span class='mono'>" + escapeHtml(r.file_name) + "</span>" : ""}
+                </div>
+                ${r.sha256 ? `<div class="mono" style="font-size:11px; color:var(--text-muted); margin-top:2px;">sha256: ${escapeHtml(r.sha256.slice(0, 16))}...</div>` : ""}
+              </div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" type="button" onclick="startEditRelease(${r.id})">编辑</button>
+              <button class="btn btn-outline btn-sm" type="button" onclick="triggerReleaseIconUpload(${r.id})">换图标</button>
+              ${sigBtn}
+              ${activateBtn}
+              ${dl}
+              ${delBtn}
+            </div>
+          </div>
+          ${r.release_notes ? `<div style="font-size:13px; margin-top:8px; white-space:pre-wrap;">${escapeHtml(r.release_notes)}</div>` : ""}
+        </div>`;
+      }).join("");
+    }
+
+    function startEditRelease(relID) {
+      const r = currentReleasesCache.find(x => x.id === relID);
+      if (!r) return;
+      editingReleaseID = relID;
+      document.getElementById("relEditVersion").value = r.version || "";
+      document.getElementById("relEditBuild").value = r.build || "";
+      document.getElementById("relEditNotes").value = r.release_notes || "";
+      document.getElementById("relEditBox").classList.remove("hidden");
+    }
+
+    function cancelReleaseEdit() {
+      editingReleaseID = 0;
+      document.getElementById("relEditBox").classList.add("hidden");
+    }
+
+    async function submitReleaseEdit(e) {
+      e.preventDefault();
+      if (!releasesModalAppID || !editingReleaseID) return;
+      const version = document.getElementById("relEditVersion").value.trim();
+      const build = document.getElementById("relEditBuild").value.trim();
+      const release_notes = document.getElementById("relEditNotes").value.trim();
+      if (!version) return;
+
+      const btn = document.getElementById("relEditSaveBtn");
+      btn.disabled = true;
+      try {
+        const resp = await fetch(`/api/admin/apps/${releasesModalAppID}/releases/${editingReleaseID}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ version, build, release_notes })
+        });
+        const d = await apiResponse(resp).catch(() => ({}));
+        if (!resp.ok) {
+          alert(d.error || "保存版本失败");
+          return;
+        }
+        showToast("版本信息已更新并重命名安装包");
+        await loadApps();
+        openReleasesModal(releasesModalAppID);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function activateRelease(relID) {
+      if (!releasesModalAppID) return;
+      const resp = await fetch(`/api/admin/apps/${releasesModalAppID}/releases/${relID}/activate`, { method: "POST" });
+      if (resp.ok) {
+        showToast("已切换当前对外分发版本");
+        await loadApps();
+        openReleasesModal(releasesModalAppID);
+      } else {
+        const d = await apiResponse(resp).catch(() => ({}));
+        alert(d.error || "切换版本失败");
+      }
+    }
+
+    async function deleteRelease(relID, ver) {
+      if (!releasesModalAppID) return;
+      if (!confirm(`确认删除历史版本 v${ver} 及其安装包文件？`)) return;
+      const resp = await fetch(`/api/admin/apps/${releasesModalAppID}/releases/${relID}`, { method: "DELETE" });
+      if (resp.ok) {
+        showToast("已删除历史版本");
+        await loadApps();
+        openReleasesModal(releasesModalAppID);
+      } else {
+        const d = await apiResponse(resp).catch(() => ({}));
+        alert(d.error || "删除版本失败");
+      }
+    }
+
+    function closeReleasesModal() {
+      document.getElementById("releasesModal").classList.add("hidden");
+    }
+
+    let pendingRelIconID = 0;
+    function triggerReleaseIconUpload(relID) {
+      pendingRelIconID = relID;
+      const input = document.getElementById("hiddenReleaseIconInput");
+      input.value = "";
+      input.click();
+    }
+
+    document.getElementById("hiddenReleaseIconInput").addEventListener("change", async (e) => {
+      if (!e.target.files.length || !releasesModalAppID || !pendingRelIconID) return;
+      const fd = new FormData();
+      fd.append("icon", e.target.files[0]);
+      const resp = await fetch(`/api/admin/apps/${releasesModalAppID}/releases/${pendingRelIconID}/icon`, { method: "PUT", body: fd });
+      if (resp.ok) {
+        showToast("版本图标更新成功");
+        await loadApps();
+        openReleasesModal(releasesModalAppID);
+      } else {
+        const d = await apiResponse(resp).catch(() => ({}));
+        alert(d.error || "版本图标更新失败");
+      }
+    });
+
+    let signingAppID = "";
+    let signingRelID = 0;
+    async function openSigningModal(id, relID = 0) {
+      const app = currentApps.find(a => a.id === id);
+      if (!app) return;
+      if (!certProfilesCache.length) {
+        await loadCertProfiles();
+      }
+      signingAppID = id;
+      signingRelID = relID || 0;
+
+      let target = app;
+      if (signingRelID > 0) {
+        const rel = currentReleasesCache.find(r => r.id === signingRelID);
+        if (!rel) return;
+        target = rel;
+        document.getElementById("sigModalTitle").textContent = `${app.name} · v${rel.version} 独立证书`;
+        document.getElementById("sigModalHint").innerHTML = `上传的证书将独立保存至 <code>data/certs/${escapeHtml(app.id)}/${rel.id}/</code>；删除该版本时会一并清理。`;
+      } else {
+        document.getElementById("sigModalTitle").textContent = app.name + " · 应用默认独立证书";
+        document.getElementById("sigModalHint").innerHTML = `上传的证书将独立保存至 <code>data/certs/${escapeHtml(app.id)}/app/</code>；留空则沿用全局配置。`;
+      }
+
+      populateSigningCertDropdown(target.cert_profile_id || 0);
+      document.getElementById("sigBundlePattern").value = target.custom_bundle_id_pattern || "";
+      document.getElementById("sigP12File").value = "";
+      document.getElementById("sigP12Pass").value = "";
+      document.getElementById("sigProvFile").value = "";
+      document.getElementById("sigClearP12").checked = false;
+      document.getElementById("sigClearProv").checked = false;
+      document.getElementById("sigP12Badge").classList.toggle("hidden", !target.custom_p12_path);
+      document.getElementById("sigPassBadge").classList.toggle("hidden", !target.has_custom_p12_password);
+      document.getElementById("sigProvBadge").classList.toggle("hidden", !target.custom_mobileprovision);
+      document.getElementById("signingModal").classList.remove("hidden");
+    }
+
+    function closeSigningModal() {
+      document.getElementById("signingModal").classList.add("hidden");
+    }
+
+    async function submitAppSigning(e) {
+      e.preventDefault();
+      if (!signingAppID) return;
+      const fd = new FormData();
+      fd.append("cert_profile_id", document.getElementById("sigCertProfileID").value || "0");
+      fd.append("custom_bundle_id_pattern", document.getElementById("sigBundlePattern").value.trim());
+      const p12Files = document.getElementById("sigP12File").files;
+      if (p12Files.length) fd.append("p12", p12Files[0]);
+      const provFiles = document.getElementById("sigProvFile").files;
+      if (provFiles.length) fd.append("mobileprovision", provFiles[0]);
+      const pass = document.getElementById("sigP12Pass").value;
+      if (pass !== "") fd.append("custom_p12_password", pass);
+      if (document.getElementById("sigClearP12").checked) fd.append("clear_p12", "1");
+      if (document.getElementById("sigClearProv").checked) fd.append("clear_mobileprovision", "1");
+
+      const url = signingRelID > 0
+        ? `/api/admin/apps/${signingAppID}/releases/${signingRelID}/signing`
+        : `/api/admin/apps/${signingAppID}/signing`;
+
+      const btn = document.getElementById("sigSaveBtn");
+      btn.disabled = true;
+      try {
+        const resp = await fetch(url, { method: "POST", body: fd });
+        const d = await apiResponse(resp).catch(() => ({}));
+        if (resp.ok) {
+          closeSigningModal();
+          showToast(signingRelID > 0 ? "版本专属签名配置已保存" : "应用专属签名配置已保存");
+          await loadApps();
+          if (signingRelID > 0 && releasesModalAppID) {
+            openReleasesModal(releasesModalAppID);
+          }
+        } else {
+          alert(d.error || "保存失败");
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    /* Edit Info Modal */
+    function openEditModal(id) {
+      const app = currentApps.find(item => item.id === id);
+      if (!app) return;
+      editingAppID = id;
+      const locked = !!app.project_id;
+      document.getElementById("editAppTitle").textContent = locked ? "编辑更新日志" : "编辑应用信息";
+      document.getElementById("editAppProjectHint").classList.toggle("hidden", !locked);
+      document.getElementById("editAppNameField").classList.toggle("hidden", locked);
+      document.getElementById("editAppSlugField").classList.toggle("hidden", locked);
+      const name = document.getElementById("editNameInput");
+      const slug = document.getElementById("editSlugInput");
+      name.disabled = slug.disabled = locked;
+      name.value = app.name || "";
+      slug.setCustomValidity("");
+      slug.value = app.share_slug || app.id;
+      document.getElementById("editNotesInput").value = app.release_notes || "";
+      document.getElementById("editAppError").textContent = "";
+      document.getElementById("editModal").classList.remove("hidden");
+      document.getElementById(locked ? "editNotesInput" : "editNameInput").focus();
+    }
+
+    function closeEditModal() {
+      document.getElementById("editModal").classList.add("hidden");
+    }
+
+    async function submitEditInfo(event) {
+      event.preventDefault();
+      const nameInput = document.getElementById("editNameInput");
+      const slugInput = document.getElementById("editSlugInput");
+      const error = document.getElementById("editAppError");
+      const payload = { release_notes: document.getElementById("editNotesInput").value.trim() };
+      if (!nameInput.disabled) {
+        payload.name = nameInput.value.trim();
+        payload.share_slug = slugInput.value.trim();
+        const slugKey = payload.share_slug.toLowerCase();
+        if (currentProjects.some(project => project.share_slug.toLowerCase() === slugKey) ||
+            currentApps.some(a => a.id !== editingAppID &&
+              [a.id, a.share_slug].some(value => value?.toLowerCase() === slugKey))) {
+          slugInput.setCustomValidity("分享地址已被占用");
+          slugInput.reportValidity();
+          return;
+        }
+      }
+
+      const button = document.getElementById("editSaveBtn");
+      button.disabled = true;
+      error.textContent = "";
+      try {
+        const response = await fetch(`/api/admin/apps/${encodeURIComponent(editingAppID)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+          const result = await apiResponse(response).catch(() => ({}));
+          error.textContent = result.error || "保存失败。";
+          return;
+        }
+        closeEditModal();
+        if (await loadApps()) showToast(nameInput.disabled ? "更新日志已保存" : "应用信息已更新");
+      } catch {
+        error.textContent = "无法连接服务器，请重试。";
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function toggleStatus(id, status, button) {
+      button.disabled = true;
+      try {
+        const response = await fetch(`/api/admin/apps/${encodeURIComponent(id)}/status`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+        if (!response.ok) {
+          const result = await apiResponse(response).catch(() => ({}));
+          showToast(result.error || "更新分发状态失败。");
+          return;
+        }
+        if (await loadApps()) showToast(status === 1 ? "已启用分发" : "已下架该应用");
+      } catch {
+        showToast("无法连接服务器，请重试。");
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function deleteApp(id, name) {
+      if (!confirm(`确认删除「${name}」？此操作将清理磁盘上的安装包、图标及关联缓存。`)) return;
+      const resp = await fetch(`/api/admin/apps/${id}`, { method: "DELETE" });
+      if (resp.ok) {
+        showToast("已删除应用及关联缓存");
+        loadApps();
+      } else {
+        alert("删除失败");
+      }
+    }
+
+    function triggerIconUpload(id) {
+      pendingTargetID = id;
+      const input = document.getElementById("hiddenIconInput");
+      input.value = "";
+      input.click();
+    }
+
+    document.getElementById("hiddenIconInput").addEventListener("change", async (e) => {
+      if (!e.target.files.length || !pendingTargetID) return;
+      const fd = new FormData();
+      fd.append("icon", e.target.files[0]);
+      const resp = await fetch(`/api/admin/apps/${pendingTargetID}/icon`, { method: "PUT", body: fd });
+      if (resp.ok) {
+        showToast("图标更新成功");
+        loadApps();
+      } else {
+        const d = await apiResponse(resp).catch(() => ({}));
+        alert(d.error || "图标更新失败");
+      }
+    });
+
+    function triggerReplacePackage(id, platform) {
+      openUploadDrawer(id, platform);
+    }
+
+    function appSharePath(app) {
+      return `/s/${app.platform === "android" ? "android" : "ios"}/${encodeURIComponent(app.project_slug || app.share_slug || app.id)}`;
+    }
+
+    function projectMember(projectID, platform) {
+      return currentApps.find(app => app.project_id === projectID && app.platform === platform);
+    }
+
+    function renderProjectPackage(project, platform) {
+      const member = projectMember(project.id, platform);
+      const badge = platformBadgeHtml(platform);
+      if (!member) {
+        const label = platform === "android" ? "Android" : "iOS";
+        const options = currentApps.filter(app => !app.project_id && app.platform === platform)
+          .map(app => `<option value="${encodeURIComponent(app.id)}">${escapeHtml(app.name)} · ${escapeHtml(app.bundle_id)}</option>`);
+        return `<section class="project-package">
+          <div>${badge}</div>
+          <h3>未关联安装包</h3>
+          ${options.length ? `<div class="project-actions">
+            <select aria-label="选择 ${label} 应用"><option value="">选择未关联的应用</option>${options.join("")}</select>
+            <button type="button" class="btn btn-outline btn-sm" onclick="setProjectApp(${project.id}, '${platform}', decodeURIComponent(this.previousElementSibling.value), this, true)">关联</button>
+          </div>` : '<span class="project-meta">暂无可关联的应用</span>'}
+        </section>`;
+      }
+      const id = encodeURIComponent(member.id);
+      const path = appSharePath(member);
+      const published = member.status === 1;
+      return `<section class="project-package">
+        <div class="project-actions">${badge}<span class="project-meta">${published ? "分发中" : "已下架"}</span></div>
+        <h3>${escapeHtml(member.name)}</h3>
+        <dl>
+          <dt>包标识</dt><dd>${escapeHtml(member.bundle_id || "—")}</dd>
+          <dt>当前版本</dt><dd>${escapeHtml(member.version || "—")}${member.build ? ` (${escapeHtml(member.build)})` : ""}</dd>
+          <dt>安装包大小</dt><dd>${member.file_size ? formatBytes(member.file_size) : "—"}</dd>
+          <dt>分享地址</dt><dd><a class="link-chip" href="${path}" target="_blank" rel="noopener">${path}</a></dd>
+          <dt>更新日志</dt><dd style="white-space: pre-wrap;">${escapeHtml(member.release_notes || "暂无更新日志")}</dd>
+        </dl>
+        <div class="project-actions">
+          <button type="button" class="btn btn-outline btn-sm" onclick="openShareModal('${id}')">分享</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openReleasesModal('${id}')">版本管理</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openEditModal('${id}')">更新日志</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleStatus('${id}', ${published ? 0 : 1}, this)">${published ? "下架" : "上架"}</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="setProjectApp(${project.id}, '${platform}', '', this)">解除关联</button>
+        </div>
+      </section>`;
+    }
+
+    function renderProjects() {
+      const list = document.getElementById("projectsList");
+      const detail = document.getElementById("projectDetail");
+      const viewingDetail = viewedProjectID !== 0;
+      const project = currentProjects.find(item => item.id === viewedProjectID);
+      list.classList.toggle("hidden", viewingDetail);
+      detail.classList.toggle("hidden", !viewingDetail);
+      document.getElementById("projectBack").classList.toggle("hidden", !viewingDetail);
+      document.getElementById("projectEditButton").classList.toggle("hidden", !project);
+      document.getElementById("projectCreateButton").classList.toggle("hidden", viewingDetail);
+      document.getElementById("projectsSummary").textContent = viewingDetail
+        ? (project?.name || "项目详情") : (appsLoaded ? `共 ${currentProjects.length} 个项目` : "");
+      const platforms = ["android", "ios"];
+      if (!appsLoaded) {
+        (viewingDetail ? detail : list).innerHTML = '<div class="empty-state">加载中…</div>';
+      } else if (viewingDetail) {
+        detail.innerHTML = project ? `<div class="project-meta" style="padding: 4px 18px 0;">
+          项目标识 <strong>${escapeHtml(project.share_slug)}</strong>
+        </div><div class="project-detail-grid">${platforms.map(platform => renderProjectPackage(project, platform)).join("")}</div>`
+          : '<div class="empty-state">项目不存在，请返回项目列表。</div>';
+      } else if (!currentProjects.length) {
+        list.innerHTML = '<div class="empty-state">新建项目后，可以在这里关联 Android 和 iOS 应用。</div>';
+      } else {
+        list.innerHTML = currentProjects.map(item => `<a class="project-list-row" href="#projects/${item.id}">
+          <div><strong>${escapeHtml(item.name)}</strong><div class="project-meta">${escapeHtml(item.share_slug)}</div></div>
+          <div class="project-list-platforms">${platforms.map(platform => {
+            const member = projectMember(item.id, platform);
+            const state = !member ? "未关联" : (member.status === 1 ? `v${escapeHtml(member.version)} · 分发中` : "已下架");
+            return `<span class="project-actions">${platformBadgeHtml(platform)}<span class="project-meta">${state}</span></span>`;
+          }).join("")}</div>
+        </a>`).join("");
+      }
+    }
+
+    function openProjectModal(id = 0) {
+      const project = currentProjects.find(item => item.id === id);
+      editingProjectID = id;
+      document.getElementById("projectModalTitle").textContent = id ? "编辑项目" : "新建项目";
+      const name = document.getElementById("projectNameInput");
+      name.value = project?.name || "";
+      document.getElementById("projectSlugInput").value = project?.share_slug || "";
+      updateProjectPreview();
+      document.getElementById("projectModal").classList.remove("hidden");
+      name.focus();
+    }
+
+    function closeProjectModal() {
+      document.getElementById("projectModal").classList.add("hidden");
+    }
+
+    function updateProjectPreview() {
+      const slug = document.getElementById("projectSlugInput").value.trim();
+      document.getElementById("projectPathPreview").textContent = slug ? `/s/android/${slug}  ·  /s/ios/${slug}` : "";
+      document.getElementById("projectFormError").textContent = "";
+    }
+
+    async function saveProject(event) {
+      event.preventDefault();
+      const button = document.getElementById("projectSaveBtn");
+      const error = document.getElementById("projectFormError");
+      const name = document.getElementById("projectNameInput").value.trim();
+      const share_slug = document.getElementById("projectSlugInput").value.trim();
+      button.disabled = true;
+      error.textContent = "";
+      try {
+        const response = await fetch(editingProjectID ? `/api/admin/projects/${editingProjectID}` : "/api/admin/projects", {
+          method: editingProjectID ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, share_slug }),
+        });
+        if (!response.ok) {
+          const result = await apiResponse(response).catch(() => ({}));
+          error.textContent = result.error || "保存项目失败";
+          return;
+        }
+        closeProjectModal();
+        if (await loadApps()) showToast("项目已保存");
+      } catch {
+        error.textContent = "无法连接服务器，请重试。";
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function setProjectApp(id, platform, appID, button, isLink = false) {
+      const feedback = document.getElementById("projectFeedback");
+      if (isLink && !appID) {
+        button.previousElementSibling.focus();
+        feedback.textContent = "请选择要关联的应用。";
+        return;
+      }
+      if (!isLink && !window.confirm("解除后，该平台的项目分享地址将停止访问。确定解除关联？")) return;
+      feedback.textContent = "";
+      button.disabled = true;
+      try {
+        const response = await fetch(`/api/admin/projects/${id}/apps/${platform}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ app_id: appID }),
+        });
+        if (!response.ok) {
+          const result = await apiResponse(response).catch(() => ({}));
+          feedback.textContent = result.error || "更新项目关联失败";
+          return;
+        }
+        if (await loadApps()) showToast(appID ? "应用已关联" : "已解除关联");
+      } catch {
+        feedback.textContent = "无法连接服务器，请重试。";
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function openShareModal(id) {
+      sharingAppID = id;
+      renderShareModal(id);
+      if (sharingAppID) document.getElementById("shareModal").classList.remove("hidden");
+    }
+
+    function renderShareModal(id) {
+      const app = currentApps.find(a => a.id === id);
+      if (!app) {
+        closeShareModal();
+        return;
+      }
+      const url = window.location.origin + appSharePath(app);
+      const platLabel = app.platform === "android" ? "Android" : "iOS";
+      document.getElementById("shareAppTitle").textContent = app.name;
+      document.getElementById("shareAppSub").textContent = `${platLabel} · v${app.version} (${app.build}) · ${app.bundle_id}`;
+      const image = document.getElementById("shareQRImg");
+      if (currentShareURL !== url || image.dataset.appId !== id) {
+        image.dataset.appId = id;
+        image.src = `/api/qrcode/${encodeURIComponent(id)}?t=${Date.now()}`;
+      }
+      currentShareURL = url;
+      document.getElementById("shareURLBox").textContent = url;
+      document.getElementById("downloadQRBtn").href = `/api/qrcode/${encodeURIComponent(id)}?download=1`;
+    }
+
+    function closeShareModal() {
+      sharingAppID = "";
+      document.getElementById("shareModal").classList.add("hidden");
+    }
+
+    async function copyText(val, prefixOrigin) {
+      const text = prefixOrigin ? (window.location.origin + val) : val;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("已复制链接");
+      } catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        showToast("已复制链接");
+      }
+    }
+
+    function copyShareURL() {
+      copyText(currentShareURL, false);
+    }
+
+    applyTheme(getThemePref());
+    if (!document.getElementById("dashboardView").classList.contains("hidden")) {
+      syncProjectRoute();
+      loadApps();
+    }
+  </script>
+</body>
+</html>

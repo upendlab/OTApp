@@ -1,0 +1,19 @@
+services:
+  otapp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GOPROXY: https://goproxy.cn,direct
+    image: otapp:latest
+    container_name: otapp
+    restart: unless-stopped
+    ports:
+      - "8188:8188"
+    volumes:
+      - ./data:/app/data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

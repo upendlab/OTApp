@@ -1,0 +1,16 @@
+server
+server.exe
+ipasign-server
+ipasign-server.exe
+otapp-server
+otapp-server.exe
+zsign
+zsign.exe
+.env
+data/
+*.db
+*.db-shm
+*.db-wal
+.history/
+*.exe
+/otapp.tar
