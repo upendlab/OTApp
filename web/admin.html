@@ -870,6 +870,14 @@
           <span class="nav-count" id="countIOS">0</span>
         </button>
 
+        <button id="navWindows" class="nav-item" onclick="switchView('windows')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/>
+          </svg>
+          <span>Windows</span>
+          <span class="nav-count" id="countWindows">0</span>
+        </button>
+
         <button id="navProjects" class="nav-item" onclick="switchView('projects')">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M3 7h7l2 2h9v11H3z"></path><path d="M3 7V4h7l2 2h8v3"></path>
@@ -939,7 +947,7 @@
           <div class="stat-card">
             <div class="stat-label">已分发应用</div>
             <div class="stat-val" id="statApps">0</div>
-            <div class="stat-sub" id="statAppsBreakdown">Android 0 · iOS 0</div>
+            <div class="stat-sub" id="statAppsBreakdown">Android 0 · iOS 0 · Windows 0</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">iOS 设备池占用</div>
@@ -967,7 +975,7 @@
                   <th>应用</th>
                   <th>平台</th>
                   <th>版本 / 大小</th>
-                  <th>包名 / Bundle ID</th>
+                  <th>包名 / 应用 ID</th>
                   <th>分发链接</th>
                   <th>状态</th>
                   <th>操作</th>
@@ -1039,7 +1047,7 @@
                   <div class="field">
                     <label for="stDomain">公网访问域名（Domain）</label>
                     <input id="stDomain" type="text" placeholder="https://ota.example.com" />
-                    <div class="field-hint">APK 直链可直接使用当前访问地址；iOS 超级签必须配置受信任的公网 HTTPS 域名。</div>
+                    <div class="field-hint">Android 和 Windows 可直接使用当前访问地址。iOS 超级签必须配置受信任的公网 HTTPS 域名。</div>
                   </div>
                   <div class="field">
                     <label for="stCacheDays">iOS 重签缓存保留天数</label>
@@ -1131,7 +1139,7 @@
 
               <div>
                 <h3 class="section-title">App Store Connect API</h3>
-                <p class="section-desc">用于自动注册新 iOS 设备 UDID 并更新 Ad-Hoc 描述文件（仅分发 APK 时无需填写）。</p>
+                <p class="section-desc">用于自动注册新 iOS 设备 UDID 并更新 Ad-Hoc 描述文件。仅分发 Android 或 Windows 应用时无需填写。</p>
                 <div class="form-grid-2">
                   <div class="field">
                     <label for="stAppleKeyID">Key ID</label>
@@ -1285,22 +1293,33 @@
       </div>
       <form id="uploadForm" class="drawer-body" onsubmit="handleUpload(event)">
         <div class="field">
-          <label>选择安装包（.apk 或 .ipa）*</label>
+          <label for="pkgFile">选择安装包 *</label>
           <div id="dropzone" class="dropzone" onclick="document.getElementById('pkgFile').click()">
             <div style="font-weight: 600; margin-bottom: 4px;">点击选择或拖拽文件到此</div>
-            <div style="font-size: 12.5px; color: var(--text-muted);">自动识别 Android APK 与 iOS IPA，解析包名、版本号及图标</div>
+            <div id="pkgHint" style="font-size: 12.5px; color: var(--text-muted);">Android APK、iOS IPA、Windows EXE 或 ZIP</div>
           </div>
-          <input id="pkgFile" type="file" accept=".ipa,.apk,application/vnd.android.package-archive" class="hidden" onchange="onPkgSelected(this.files)" />
+          <input id="pkgFile" type="file" accept=".ipa,.apk,.exe,.zip" class="hidden" onchange="onPkgSelected(this.files)" />
           <div id="pkgPreview" class="file-preview-pill hidden"></div>
         </div>
 
         <div class="field">
-          <label for="uploadAppName">应用名称（可选覆盖）</label>
+          <label for="uploadAppName">应用名称（可选）</label>
           <input id="uploadAppName" type="text" placeholder="留空则自动从安装包解析" />
         </div>
 
+        <div id="windowsFields" class="form-grid-2 hidden">
+          <div class="field">
+            <label for="uploadVersion">Windows 版本号 *</label>
+            <input id="uploadVersion" type="text" maxlength="64" placeholder="例如 1.2.0" />
+          </div>
+          <div class="field">
+            <label for="uploadBuild">构建号（可选）</label>
+            <input id="uploadBuild" type="text" maxlength="64" placeholder="例如 120" />
+          </div>
+        </div>
+
         <div class="field">
-          <label for="uploadReleaseNotes">更新日志（可选，展示在安装落地页）</label>
+          <label for="uploadReleaseNotes">更新日志（可选，展示在分享页）</label>
           <textarea id="uploadReleaseNotes" rows="4" placeholder="例如：修复已知问题，优化启动速度..."></textarea>
         </div>
 
@@ -1400,8 +1419,8 @@
             <input id="relEditVersion" type="text" required />
           </div>
           <div class="field">
-            <label for="relEditBuild">Build 号 *</label>
-            <input id="relEditBuild" type="text" required />
+            <label for="relEditBuild">构建号（留空保留原值）</label>
+            <input id="relEditBuild" type="text" />
           </div>
         </div>
         <div class="field">
@@ -1493,7 +1512,9 @@
     let appsLoaded = false;
     let appsRequestID = 0;
     let editingProjectID = 0;
-    let currentView = "all"; // all | android | ios | devices | settings
+    const platformLabels = { android: "Android", ios: "iOS", windows: "Windows" };
+    const platforms = Object.keys(platformLabels);
+    let currentView = "all";
     let currentShareURL = "";
     let sharingAppID = "";
     let pendingTargetID = "";
@@ -1635,7 +1656,7 @@
       currentView = view;
       toggleMobileSidebar(false);
 
-      const navMap = { all: "navAll", android: "navAndroid", ios: "navIOS", projects: "navProjects", devices: "navDevices", settings: "navSettings" };
+      const navMap = { all: "navAll", android: "navAndroid", ios: "navIOS", windows: "navWindows", projects: "navProjects", devices: "navDevices", settings: "navSettings" };
       Object.entries(navMap).forEach(([k, id]) => {
         document.getElementById(id).classList.toggle("active", k === view);
       });
@@ -1644,13 +1665,14 @@
         all: "全部应用",
         android: "Android 应用 (APK)",
         ios: "iOS 应用 (IPA)",
+        windows: "Windows 应用 (EXE / ZIP)",
         projects: "项目管理",
         devices: "iOS 设备池",
         settings: "系统设置"
       };
       document.getElementById("pageTitle").textContent = titles[view] || "全部应用";
 
-      const isApps = view === "all" || view === "android" || view === "ios";
+      const isApps = view === "all" || platforms.includes(view);
       document.getElementById("appsPanel").classList.toggle("hidden", !isApps);
       document.getElementById("projectsPanel").classList.toggle("hidden", view !== "projects");
       document.getElementById("dashboardStats").classList.toggle("hidden", view === "projects");
@@ -2022,14 +2044,16 @@
       renderProjects();
 
       const androidCount = currentApps.filter(a => a.platform === "android").length;
-      const iosCount = currentApps.length - androidCount;
+      const iosCount = currentApps.filter(a => a.platform === "ios").length;
+      const windowsCount = currentApps.filter(a => a.platform === "windows").length;
 
       document.getElementById("countAll").textContent = currentApps.length;
       document.getElementById("countAndroid").textContent = androidCount;
       document.getElementById("countIOS").textContent = iosCount;
+      document.getElementById("countWindows").textContent = windowsCount;
 
       document.getElementById("statApps").textContent = currentApps.length;
-      document.getElementById("statAppsBreakdown").textContent = `Android ${androidCount} · iOS ${iosCount}`;
+      document.getElementById("statAppsBreakdown").textContent = `Android ${androidCount} · iOS ${iosCount} · Windows ${windowsCount}`;
 
       const devCount = data.device_count || 0;
       const maxDev = data.max_devices || 100;
@@ -2051,6 +2075,12 @@
     });
 
     function platformBadgeHtml(platform) {
+      if (platform === "windows") {
+        return `<span class="platform-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></svg>
+          Windows
+        </span>`;
+      }
       if (platform === "android") {
         return `<span class="platform-badge">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C4.8 10.85 3.68 12.66 3.5 14.7h17c-.18-2.04-1.3-3.85-2.9-5.22zM9 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5zm6 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5z"/></svg>
@@ -2069,8 +2099,7 @@
       const filtered = currentApps.filter(a => {
         const plat = a.platform || "ios";
         if (project && String(a.project_id || 0) !== project) return false;
-        if (currentView === "android" && plat !== "android") return false;
-        if (currentView === "ios" && plat !== "ios") return false;
+        if (platforms.includes(currentView) && plat !== currentView) return false;
         if (!q) return true;
         return (a.name || "").toLowerCase().includes(q)
           || (a.bundle_id || "").toLowerCase().includes(q)
@@ -2086,7 +2115,7 @@
         tbody.innerHTML = `<tr><td colspan="7">
           <div class="empty-state">
             <div style="font-weight: 600; color: var(--text);">${q ? "未找到匹配的应用" : "暂无应用"}</div>
-            <div style="font-size: 13px;">${q ? "尝试清除搜索关键词。" : "点击右上角「上传应用」，支持 .apk 与 .ipa 安装包。"}</div>
+            <div style="font-size: 13px;">${q ? "尝试清除搜索关键词。" : "点击右上角「上传应用」，支持 APK、IPA、EXE 和 ZIP。"}</div>
             ${q ? "" : '<button class="btn btn-outline btn-sm" onclick="openUploadDrawer()">立即上传</button>'}
           </div>
         </td></tr>`;
@@ -2122,10 +2151,10 @@
             </td>
             <td>${platformBadgeHtml(plat)}</td>
             <td>
-              <div style="font-weight: 600;">v${escapeHtml(app.version)} <span style="font-weight: 400; color: var(--text-muted);">(${escapeHtml(app.build)})</span></div>
+              <div style="font-weight: 600;">v${escapeHtml(app.version)} ${app.build ? `<span style="font-weight: 400; color: var(--text-muted);">(${escapeHtml(app.build)})</span>` : ""}</div>
               <div style="font-size: 12px; color: var(--text-muted);">${sizeText}${app.file_name ? ' · ' + escapeHtml(app.file_name) : ''}</div>
             </td>
-            <td class="mono">${escapeHtml(app.bundle_id)}</td>
+            <td class="mono">${escapeHtml(app.bundle_id || app.id)}</td>
             <td>
               <div style="display: flex; align-items: center; gap: 6px;">
                 <a class="link-chip" href="${sharePath}" target="_blank">${sharePath}</a>
@@ -2142,7 +2171,7 @@
                 <button class="btn btn-outline btn-sm" onclick="triggerReplacePackage('${app.id}', '${plat}')">更新包</button>
                 <button class="btn btn-outline btn-sm" onclick="triggerIconUpload('${app.id}')">换图标</button>
                 ${toggleBtn}
-                <button class="btn btn-danger btn-sm" onclick="deleteApp('${app.id}', '${escapeHtml(app.name)}')">删除</button>
+                <button class="btn btn-danger btn-sm" data-name="${escapeHtml(app.name)}" onclick="deleteApp('${app.id}', this.dataset.name)">删除</button>
               </div>
             </td>
           </tr>
@@ -2172,6 +2201,20 @@
 
     /* Upload Drawer */
     let uploadTargetID = "";
+    const packageFormats = { android: ["apk"], ios: ["ipa"], windows: ["exe", "zip"] };
+
+    function packagePlatform(filename) {
+      const ext = filename?.split(".").pop().toLowerCase();
+      return platforms.find(platform => packageFormats[platform].includes(ext)) || "";
+    }
+
+    function setWindowsFields(show) {
+      document.getElementById("windowsFields").classList.toggle("hidden", !show);
+      document.getElementById("uploadVersion").required = show;
+      document.getElementById("uploadAppName").placeholder = !show ? "留空则自动从安装包解析"
+        : uploadTargetID ? "留空保留当前名称" : "留空使用文件名（不含扩展名）";
+    }
+
     function openUploadDrawer(id = "", platform = "") {
       uploadTargetID = id;
       document.getElementById("uploadForm").reset();
@@ -2181,8 +2224,14 @@
       uploadName.closest(".field").classList.toggle("hidden", nameLocked);
       document.getElementById("pkgPreview").classList.add("hidden");
       document.getElementById("uploadDrawerTitle").textContent = id ? "更新安装包" : "上传新应用";
-      document.getElementById("uploadBtn").textContent = id ? "上传并更新" : "上传并解析";
-      document.getElementById("pkgFile").accept = !id ? ".ipa,.apk,application/vnd.android.package-archive" : (platform === "android" ? ".apk,application/vnd.android.package-archive" : ".ipa");
+      document.getElementById("uploadBtn").textContent = id ? "上传并更新" : "上传并发布";
+      const accepted = platform ? packageFormats[platform] : Object.values(packageFormats).flat();
+      const input = document.getElementById("pkgFile");
+      input.accept = accepted.map(ext => "." + ext).join(",") + (accepted.includes("apk") ? ",application/vnd.android.package-archive" : "");
+      document.getElementById("pkgHint").textContent = platform
+        ? `${platformLabels[platform]} · ${accepted.join(" / ").toUpperCase()}`
+        : "Android APK、iOS IPA、Windows EXE 或 ZIP";
+      setWindowsFields(platform === "windows");
       document.getElementById("uploadDrawer").classList.remove("hidden");
     }
 
@@ -2192,13 +2241,13 @@
 
     function onPkgSelected(files) {
       const preview = document.getElementById("pkgPreview");
+      const plat = packagePlatform(files?.[0]?.name);
+      setWindowsFields(plat === "windows");
       if (!files || !files.length) {
         preview.classList.add("hidden");
         return;
       }
       const f = files[0];
-      const lower = (f.name || "").toLowerCase();
-      const plat = lower.endsWith(".apk") ? "android" : (lower.endsWith(".ipa") ? "ios" : "");
       const badge = plat ? platformBadgeHtml(plat) : '<span class="platform-badge">安装包</span>';
       preview.innerHTML = `<div style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
           <strong>${escapeHtml(f.name)}</strong>
@@ -2232,13 +2281,28 @@
       e.preventDefault();
       const pkgInput = document.getElementById("pkgFile");
       const iconInput = document.getElementById("iconFile");
-      if (!pkgInput.files.length) {
-        alert("请先选择 .ipa 或 .apk 文件");
+      const platform = packagePlatform(pkgInput.files[0]?.name);
+      if (!platform) {
+        alert("请选择 APK、IPA、EXE 或 ZIP 文件");
+        return;
+      }
+      const target = currentApps.find(app => app.id === uploadTargetID);
+      if (target && platform !== target.platform) {
+        alert(`请上传 ${platformLabels[target.platform]} 应用的安装包`);
         return;
       }
 
       const formData = new FormData();
       formData.append("package", pkgInput.files[0]);
+      if (platform === "windows") {
+        const version = document.getElementById("uploadVersion").value.trim();
+        if (!version) {
+          alert("请填写 Windows 版本号");
+          return;
+        }
+        formData.append("version", version);
+        formData.append("build", document.getElementById("uploadBuild").value.trim());
+      }
       const customName = document.getElementById("uploadAppName").value.trim();
       if (customName) formData.append("name", customName);
       const notes = document.getElementById("uploadReleaseNotes").value.trim();
@@ -2259,7 +2323,7 @@
         if (ev.lengthComputable) {
           const pct = Math.round((ev.loaded / ev.total) * 100);
           bar.style.width = pct + "%";
-          text.textContent = pct < 100 ? `上传中 ${pct}%` : "正在解析安装包与提取图标...";
+          text.textContent = pct < 100 ? `上传中 ${pct}%` : "正在校验并保存安装包…";
         }
       };
       xhr.onload = async () => {
@@ -2270,7 +2334,7 @@
           document.getElementById("uploadForm").reset();
           document.getElementById("pkgPreview").classList.add("hidden");
           closeUploadDrawer();
-          if (await loadApps()) showToast("应用上传并解析成功！");
+          if (await loadApps()) showToast("安装包已上传");
         } else {
           let msg = "上传失败";
           try { msg = JSON.parse(xhr.responseText).message || msg; } catch (_) {}
@@ -2297,7 +2361,7 @@
       editingReleaseID = 0;
       document.getElementById("relEditBox").classList.add("hidden");
       document.getElementById("relModalTitle").textContent = app.name + " · 版本管理";
-      document.getElementById("relModalSub").textContent = `${app.platform === "android" ? "Android" : "iOS"} · ${app.bundle_id}`;
+      document.getElementById("relModalSub").textContent = `${platformLabels[app.platform]} · ${app.bundle_id || app.id}`;
       document.getElementById("relUploadNewBtn").onclick = () => {
         closeReleasesModal();
         triggerReplacePackage(app.id, app.platform || "ios");
@@ -2328,7 +2392,7 @@
         const iconThumb = r.icon_path
           ? `<img src="/icons/${encodeURIComponent(latestApp.id)}/${r.id}.png?t=${Date.now()}" alt="" style="width:36px; height:36px; border-radius:8px; object-fit:cover; border:1px solid var(--border); flex-shrink:0;" />`
           : `<div class="app-thumb-empty" style="width:36px; height:36px; border-radius:8px;">${escapeHtml((latestApp.name || "A").slice(0, 1).toUpperCase())}</div>`;
-        const dl = latestApp.platform === "android"
+        const dl = latestApp.platform === "android" || latestApp.platform === "windows"
           ? `<a class="btn btn-outline btn-sm" href="/api/admin/apps/${encodeURIComponent(latestApp.id)}/releases/${r.id}/download">下载</a>`
           : '';
         const sigBtn = latestApp.platform === "ios"
@@ -2338,14 +2402,14 @@
           ? `<button class="btn btn-success btn-sm" type="button" onclick="activateRelease(${r.id})">设为当前</button>`
           : '';
         const delBtn = !isActive
-          ? `<button class="btn btn-danger btn-sm" type="button" onclick="deleteRelease(${r.id}, '${escapeHtml(r.version)}')">删除</button>`
+          ? `<button class="btn btn-danger btn-sm" type="button" data-version="${escapeHtml(r.version)}" onclick="deleteRelease(${r.id}, this.dataset.version)">删除</button>`
           : '';
         return `<div style="border:1px solid var(--border); border-radius:8px; padding:12px;">
           <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap;">
             <div style="display:flex; align-items:flex-start; gap:10px; min-width:0; flex:1;">
               ${iconThumb}
               <div style="min-width:0; flex:1;">
-                <strong>v${escapeHtml(r.version)}</strong> <span style="color:var(--text-muted);">(${escapeHtml(r.build)})</span> ${badge} ${certBadge}
+                <strong>v${escapeHtml(r.version)}</strong> ${r.build ? `<span style="color:var(--text-muted);">(${escapeHtml(r.build)})</span>` : ""} ${badge} ${certBadge}
                 <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">
                   ${escapeHtml((r.created_at || "").replace("T", " ").slice(0, 19))} · ${formatBytes(r.file_size)}${r.file_name ? " · <span class='mono'>" + escapeHtml(r.file_name) + "</span>" : ""}
                 </div>
@@ -2669,7 +2733,7 @@
     }
 
     function appSharePath(app) {
-      return `/s/${app.platform === "android" ? "android" : "ios"}/${encodeURIComponent(app.project_slug || app.share_slug || app.id)}`;
+      return `/s/${encodeURIComponent(app.platform || "ios")}/${encodeURIComponent(app.project_slug || app.share_slug || app.id)}`;
     }
 
     function projectMember(projectID, platform) {
@@ -2680,9 +2744,9 @@
       const member = projectMember(project.id, platform);
       const badge = platformBadgeHtml(platform);
       if (!member) {
-        const label = platform === "android" ? "Android" : "iOS";
+        const label = platformLabels[platform];
         const options = currentApps.filter(app => !app.project_id && app.platform === platform)
-          .map(app => `<option value="${encodeURIComponent(app.id)}">${escapeHtml(app.name)} · ${escapeHtml(app.bundle_id)}</option>`);
+          .map(app => `<option value="${encodeURIComponent(app.id)}">${escapeHtml(app.name)} · ${escapeHtml(app.bundle_id || app.id)}</option>`);
         return `<section class="project-package">
           <div>${badge}</div>
           <h3>未关联安装包</h3>
@@ -2699,7 +2763,8 @@
         <div class="project-actions">${badge}<span class="project-meta">${published ? "分发中" : "已下架"}</span></div>
         <h3>${escapeHtml(member.name)}</h3>
         <dl>
-          <dt>包标识</dt><dd>${escapeHtml(member.bundle_id || "—")}</dd>
+          <dt>${platform === "windows" ? "应用 ID" : "包标识"}</dt><dd>${escapeHtml(member.bundle_id || member.id)}</dd>
+          ${platform === "windows" ? `<dt>项目 ID</dt><dd>${project.id}</dd>` : ""}
           <dt>当前版本</dt><dd>${escapeHtml(member.version || "—")}${member.build ? ` (${escapeHtml(member.build)})` : ""}</dd>
           <dt>安装包大小</dt><dd>${member.file_size ? formatBytes(member.file_size) : "—"}</dd>
           <dt>分享地址</dt><dd><a class="link-chip" href="${path}" target="_blank" rel="noopener">${path}</a></dd>
@@ -2727,7 +2792,6 @@
       document.getElementById("projectCreateButton").classList.toggle("hidden", viewingDetail);
       document.getElementById("projectsSummary").textContent = viewingDetail
         ? (project?.name || "项目详情") : (appsLoaded ? `共 ${currentProjects.length} 个项目` : "");
-      const platforms = ["android", "ios"];
       if (!appsLoaded) {
         (viewingDetail ? detail : list).innerHTML = '<div class="empty-state">加载中…</div>';
       } else if (viewingDetail) {
@@ -2736,7 +2800,7 @@
         </div><div class="project-detail-grid">${platforms.map(platform => renderProjectPackage(project, platform)).join("")}</div>`
           : '<div class="empty-state">项目不存在，请返回项目列表。</div>';
       } else if (!currentProjects.length) {
-        list.innerHTML = '<div class="empty-state">新建项目后，可以在这里关联 Android 和 iOS 应用。</div>';
+        list.innerHTML = '<div class="empty-state">新建项目后，可以在这里关联 Android、iOS 和 Windows 应用。</div>';
       } else {
         list.innerHTML = currentProjects.map(item => `<a class="project-list-row" href="#projects/${item.id}">
           <div><strong>${escapeHtml(item.name)}</strong><div class="project-meta">${escapeHtml(item.share_slug)}</div></div>
@@ -2767,7 +2831,7 @@
 
     function updateProjectPreview() {
       const slug = document.getElementById("projectSlugInput").value.trim();
-      document.getElementById("projectPathPreview").textContent = slug ? `/s/android/${slug}  ·  /s/ios/${slug}` : "";
+      document.getElementById("projectPathPreview").textContent = slug ? platforms.map(p => `/s/${p}/${slug}`).join("  ·  ") : "";
       document.getElementById("projectFormError").textContent = "";
     }
 
@@ -2841,9 +2905,9 @@
         return;
       }
       const url = window.location.origin + appSharePath(app);
-      const platLabel = app.platform === "android" ? "Android" : "iOS";
+      const platLabel = platformLabels[app.platform];
       document.getElementById("shareAppTitle").textContent = app.name;
-      document.getElementById("shareAppSub").textContent = `${platLabel} · v${app.version} (${app.build}) · ${app.bundle_id}`;
+      document.getElementById("shareAppSub").textContent = `${platLabel} · v${app.version}${app.build ? ` (${app.build})` : ""} · ${app.bundle_id || app.id}`;
       const image = document.getElementById("shareQRImg");
       if (currentShareURL !== url || image.dataset.appId !== id) {
         image.dataset.appId = id;

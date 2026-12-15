@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"otapp/internal/db"
 )
 
 const downloadLinkTTL = 30 * time.Minute
@@ -65,7 +67,12 @@ func (s *Server) handleESAVerifyAPK(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	if _, _, err := s.resolveDownloadAPK(r.PathValue("file"), download.URL.Query().Get("release")); err != nil {
+	file := r.PathValue("file")
+	if !strings.HasSuffix(file, ".apk") {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	if _, _, err := s.resolveDownloadPackage(file, download.URL.Query().Get("release")); err != nil {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -75,7 +82,7 @@ func (s *Server) handleESAVerifyAPK(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAdminReleaseDownload(w http.ResponseWriter, r *http.Request) {
 	id, release := r.PathValue("id"), r.PathValue("releaseId")
 	app, err := s.store.GetApp(id)
-	if err != nil || app.Platform != "android" || app.Status != 1 {
+	if err != nil || (app.Platform != db.PlatformAndroid && app.Platform != db.PlatformWindows) || app.Status != 1 {
 		http.NotFound(w, r)
 		return
 	}
@@ -84,11 +91,16 @@ func (s *Server) handleAdminReleaseDownload(w http.ResponseWriter, r *http.Reque
 		http.NotFound(w, r)
 		return
 	}
-	if _, err = s.store.GetRelease(id, relID); err != nil {
+	rel, err := s.store.GetRelease(id, relID)
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	path := "/download/" + url.PathEscape(id) + ".apk"
+	path := s.signedPackageURL(app, rel, false, time.Now())
+	if path == "" {
+		http.NotFound(w, r)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, s.signedDownloadURL(path, release, time.Now()), http.StatusFound)
+	http.Redirect(w, r, path, http.StatusFound)
 }

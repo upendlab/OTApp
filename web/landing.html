@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>安装 {{.App.Name}} · OTApp</title>
+  <title>{{if .IsWindows}}下载{{else}}安装{{end}} {{.App.Name}} · OTApp</title>
   <script>
     (function () {
       try {
@@ -572,7 +572,7 @@
       <span>OTApp</span>
     </div>
     <div class="topbar-actions">
-      <button class="icon-btn" onclick="openQRModal()" title="扫码在手机安装">
+      <button class="icon-btn" onclick="openQRModal()" title="分享下载页面">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="7" height="7"></rect>
           <rect x="14" y="3" width="7" height="7"></rect>
@@ -604,25 +604,30 @@
         {{end}}
         <div class="app-meta-col">
           <h1 class="app-title">{{.App.Name}}</h1>
-          <div class="app-sub">{{.App.BundleID}}</div>
+          {{if .App.BundleID}}<div class="app-sub">{{.App.BundleID}}</div>{{end}}
           <div class="platform-badge">
-            {{if .IsAndroid}}
+            {{if .IsWindows}}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/>
+            </svg>
+            {{else if .IsAndroid}}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
               <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C4.8 10.85 3.68 12.66 3.5 14.7h17c-.18-2.04-1.3-3.85-2.9-5.22zM9 12.75a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5zm6 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5z"/>
             </svg>
-            <span>Android</span>
             {{else}}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
               <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-.115 1.85-.99 2.97 1.07.08 2.16-.54 2.82-1.34z"/>
             </svg>
-            <span>iOS</span>
             {{end}}
+            <span>{{.PlatformLabel}}</span>
           </div>
         </div>
       </div>
 
-      {{if .OtherSharePath}}
-      <div style="margin: 0 0 14px;"><a href="{{.OtherSharePath}}" class="btn btn-outline" style="font-size: 13px;">切换到 {{.OtherPlatform}}</a></div>
+      {{if .OtherPlatforms}}
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+        {{range .OtherPlatforms}}<a href="{{.Path}}" class="btn btn-outline" style="font-size:13px;">切换到 {{.Label}}</a>{{end}}
+      </div>
       {{end}}
       <div class="release-box">
         <div class="release-top">
@@ -650,14 +655,14 @@
           </div>
 
           <div id="actionArea" class="release-action">
-            {{if .IsAndroid}}
-            <a id="apkDownloadBtn" class="btn btn-primary" href="{{.DownloadAPKURL}}">
+            {{if .DownloadURL}}
+            <a id="{{if .IsAndroid}}apkDownloadBtn{{else}}windowsDownloadBtn{{end}}" class="btn btn-primary" href="{{.DownloadURL}}">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="7 10 12 15 17 10"></polyline>
                 <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
-              <span>下载 APK</span>
+              <span>下载 {{.ExtLabel}}</span>
             </a>
             {{else}}
             <button id="installBtn" class="btn btn-primary" onclick="startFlow()">
@@ -680,13 +685,29 @@
         {{end}}
       </div>
 
-      {{if not .IsAndroid}}
+      {{if eq .App.Platform "ios"}}
       <div id="statusBox" class="status-box"></div>
       {{end}}
     </section>
 
     <section class="guide-card">
-      {{if .IsAndroid}}
+      {{if .IsWindows}}
+      <div class="guide-title">Windows 使用指引</div>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div>在 Windows 电脑上点击上方 <strong>「下载 {{.ExtLabel}}」</strong>，将文件保存到本地。</div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          {{if eq .ExtText "zip"}}
+          <div>右键点击 ZIP 文件，选择<strong>「全部解压」</strong>。打开解压后的文件夹，按包内说明使用程序。</div>
+          {{else}}
+          <div>确认文件来自可信来源后，双击下载的 <strong>.exe</strong> 文件启动程序或安装向导。</div>
+          {{end}}
+        </div>
+      </div>
+      {{else if .IsAndroid}}
       <div class="guide-title">Android 安装指引</div>
       <div class="steps">
         <div class="step">
@@ -755,7 +776,7 @@
   <div id="qrModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeQRModal()">
     <div class="modal">
       <div style="font-size: 16px; font-weight: 600;">{{.App.Name}}</div>
-      <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">手机扫码打开安装页面</div>
+      <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">扫码或复制链接，分享下载页面</div>
       <img id="qrPosterImg" class="qr-img" src="" alt="安装二维码" />
       <div class="share-url-box" id="shareUrlText">{{.ShareURL}}</div>
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
@@ -873,7 +894,12 @@
       const warnBox = document.getElementById("envWarning");
       const warnText = document.getElementById("envWarningText");
 
-      if (PLATFORM === "android") {
+      if (PLATFORM === "windows") {
+        if (isIOS || isAndroid) {
+          warnText.textContent = "此应用适用于 Windows，请复制链接到电脑浏览器下载。";
+          warnBox.classList.add("show");
+        }
+      } else if (PLATFORM === "android") {
         if (isInApp) {
           document.getElementById("maskTitle").textContent = "请在系统浏览器中打开";
           document.getElementById("maskBody").innerHTML =
@@ -932,6 +958,7 @@
       }[c]));
     }
 
+    {{if eq .App.Platform "ios"}}
     function setStatus(type, html) {
       const box = document.getElementById("statusBox");
       if (!box) return;
@@ -940,7 +967,6 @@
     }
 
     function startFlow() {
-      if (PLATFORM === "android") return;
       if (UDID) {
         pollStatus();
         return;
@@ -1002,11 +1028,12 @@
       pollTimer = null;
       pollStatus();
     }
+    {{end}}
 
     applyTheme(getThemePref());
     initReleaseMeta();
     detectEnvironment();
-    if (PLATFORM !== "android" && UDID) {
+    if (PLATFORM === "ios" && UDID) {
       pollStatus();
     }
   </script>

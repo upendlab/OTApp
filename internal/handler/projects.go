@@ -5,11 +5,20 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"otapp/internal/db"
 )
+
+var distributionPlatforms = []string{db.PlatformAndroid, db.PlatformIOS, db.PlatformWindows}
+
+var platformLabels = map[string]string{
+	db.PlatformAndroid: "Android",
+	db.PlatformIOS:     "iOS",
+	db.PlatformWindows: "Windows",
+}
 
 func validShareSlug(slug string) bool {
 	return len(slug) >= 1 && len(slug) <= 64 && strings.Trim(slug, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == ""
@@ -62,7 +71,7 @@ func (s *Server) handleAdminSaveProject(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleAdminSetProjectApp(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	platform := r.PathValue("platform")
-	if err != nil || id <= 0 || (platform != db.PlatformAndroid && platform != db.PlatformIOS) {
+	if err != nil || id <= 0 || !slices.Contains(distributionPlatforms, platform) {
 		writeJSONError(w, http.StatusBadRequest, "无效的项目 ID 或平台")
 		return
 	}

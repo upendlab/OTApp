@@ -197,6 +197,7 @@ func ensureDirectories(cfg *Config) error {
 		filepath.Join(cfg.Paths.DataDir, "icons"),
 		filepath.Join(cfg.Paths.DataDir, "raw_ipa"),
 		filepath.Join(cfg.Paths.DataDir, "raw_apk"),
+		filepath.Join(cfg.Paths.DataDir, "raw_windows"),
 		filepath.Join(cfg.Paths.DataDir, "signed_ipa"),
 		filepath.Join(cfg.Paths.DataDir, "profiles"),
 		filepath.Join(cfg.Paths.DataDir, "profiles", "global"),
@@ -584,6 +585,14 @@ func (c *Config) AppRawAPKDir(appID string) string {
 
 func (c *Config) ReleaseRawAPKDir(appID string, releaseID int64) string {
 	return filepath.Join(c.Snapshot().Paths.DataDir, "raw_apk", appID, fmt.Sprintf("%d", releaseID))
+}
+
+func (c *Config) AppRawWindowsDir(appID string) string {
+	return filepath.Join(c.Snapshot().Paths.DataDir, "raw_windows", appID)
+}
+
+func (c *Config) ReleaseRawWindowsDir(appID string, releaseID int64) string {
+	return filepath.Join(c.AppRawWindowsDir(appID), fmt.Sprintf("%d", releaseID))
 }
 
 func (c *Config) SignedIPADir() string {

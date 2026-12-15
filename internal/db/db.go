@@ -22,6 +22,7 @@ var ErrPackageChanged = errors.New("application package or project changed")
 const (
 	PlatformIOS     = "ios"
 	PlatformAndroid = "android"
+	PlatformWindows = "windows"
 )
 
 type App struct {

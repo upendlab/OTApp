@@ -126,7 +126,7 @@ func main() {
 		log.Printf("[setup] 请打开 /admin 设置管理员账号和密码。初始化码 %s", setupCode)
 	}
 	if snap.Server.Domain == "" || strings.Contains(snap.Server.Domain, "localhost") || strings.Contains(snap.Server.Domain, "127.0.0.1") {
-		log.Println("[INFO] 未配置公网 HTTPS 域名：APK 直链分发可直接访问，iOS OTA 安装请在后台「系统设置」中配置公网 HTTPS 域名")
+		log.Println("[INFO] Android 和 Windows 可使用当前地址下载。iOS OTA 安装请在后台「系统设置」中配置公网 HTTPS 域名")
 	}
 	if snap.Server.TLSCert != "" && snap.Server.TLSKey != "" {
 		err = httpServer.ListenAndServeTLS(snap.Server.TLSCert, snap.Server.TLSKey)

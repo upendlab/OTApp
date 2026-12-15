@@ -101,6 +101,8 @@ type uploadFormResult struct {
 	SHA256          string
 	CustomIconPNG   []byte
 	CustomName      string
+	Version         string
+	Build           string
 	ReleaseNotes    string
 	HasReleaseNotes bool
 }
@@ -118,7 +120,7 @@ func (s *Server) handleAdminUploadApp(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	meta, err := detectAndParsePackage(up.TmpPath, up.OrigFilename)
+	meta, err := detectAndParsePackage(up)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
@@ -174,7 +176,7 @@ func (s *Server) handleAdminUploadApp(w http.ResponseWriter, r *http.Request) {
 		_ = s.store.DeleteApp(app.ID)
 	}
 
-	destPath, storedFileName, err := s.packageDestPath(meta.Platform, shortID, rel.ID, meta.Version, meta.Build)
+	destPath, storedFileName, err := s.packageDestPath(meta.Platform, shortID, rel.ID, meta.Version, meta.Build, up.OrigFilename)
 	if err != nil {
 		rollbackRelease()
 		writeJSONError(w, http.StatusInternalServerError, "创建应用目录失败: "+err.Error())
@@ -207,14 +209,21 @@ func (s *Server) handleAdminUploadApp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	_ = s.store.UpdateRelease(app.ID, rel.ID, rel.Version, rel.Build, storedFileName, destPath, rel.ReleaseNotes)
-	_ = s.store.UpdateReleasePaths(app.ID, rel.ID, destPath, iconPath)
-
 	app.FileName = storedFileName
 	app.IPAPath = destPath
 	app.IconPath = iconPath
 	app.ActiveReleaseID = rel.ID
-	_ = s.store.UpdateAppPackage(app)
+	if err = s.store.UpdateRelease(app.ID, rel.ID, rel.Version, rel.Build, storedFileName, destPath, rel.ReleaseNotes); err == nil {
+		err = s.store.UpdateReleasePaths(app.ID, rel.ID, destPath, iconPath)
+	}
+	if err == nil {
+		err = s.store.UpdateAppPackage(app)
+	}
+	if err != nil {
+		rollbackRelease()
+		writeJSONError(w, http.StatusInternalServerError, "保存版本信息失败: "+err.Error())
+		return
+	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"app":       app,
@@ -287,15 +296,18 @@ func (s *Server) handleAdminUpdatePackage(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) replacePackage(w http.ResponseWriter, existing *db.App, up *uploadFormResult, checkBundleID bool) {
-	meta, err := detectAndParsePackage(up.TmpPath, up.OrigFilename)
+	meta, err := detectAndParsePackage(up)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if existing.Platform != "" && meta.Platform != existing.Platform {
-		if existing.Platform == db.PlatformAndroid {
+		switch existing.Platform {
+		case db.PlatformWindows:
+			writeJSONError(w, http.StatusBadRequest, "包类型不匹配：当前应用为 Windows，请上传 .exe 或 .zip 文件")
+		case db.PlatformAndroid:
 			writeJSONError(w, http.StatusBadRequest, "包类型不匹配：当前应用为 Android，请上传 .apk 文件")
-		} else {
+		default:
 			writeJSONError(w, http.StatusBadRequest, "包类型不匹配：当前应用为 iOS，请上传 .ipa 文件")
 		}
 		return
@@ -310,7 +322,7 @@ func (s *Server) replacePackage(w http.ResponseWriter, existing *db.App, up *upl
 	if existing.ProjectID == 0 {
 		if up.CustomName != "" {
 			updated.Name = up.CustomName
-		} else if meta.Name != "" {
+		} else if meta.Platform != db.PlatformWindows && meta.Name != "" {
 			updated.Name = meta.Name
 		}
 	}
@@ -333,7 +345,7 @@ func (s *Server) replacePackage(w http.ResponseWriter, existing *db.App, up *upl
 
 	id := existing.ID
 	err = s.store.PublishPackageUpdate(existing, &updated, func(release *db.AppRelease) error {
-		destPath, fileName, err := s.packageDestPath(meta.Platform, id, release.ID, meta.Version, meta.Build)
+		destPath, fileName, err := s.packageDestPath(meta.Platform, id, release.ID, meta.Version, meta.Build, up.OrigFilename)
 		if err != nil {
 			return fmt.Errorf("创建应用目录失败: %w", err)
 		}
@@ -356,9 +368,7 @@ func (s *Server) replacePackage(w http.ResponseWriter, existing *db.App, up *upl
 		}
 		return nil
 	}, func(releaseID int64) {
-		_ = os.RemoveAll(s.cfg.ReleaseRawAPKDir(id, releaseID))
-		_ = os.RemoveAll(s.cfg.ReleaseRawIPADir(id, releaseID))
-		_ = os.RemoveAll(s.cfg.ReleaseIconsDir(id, releaseID))
+		s.cleanupReleaseAssets(id, releaseID)
 	})
 	switch {
 	case errors.Is(err, db.ErrNotFound):
@@ -598,6 +608,7 @@ func (s *Server) handleAdminDeleteApp(w http.ResponseWriter, r *http.Request) {
 
 	_ = os.RemoveAll(s.cfg.AppRawAPKDir(id))
 	_ = os.RemoveAll(s.cfg.AppRawIPADir(id))
+	_ = os.RemoveAll(s.cfg.AppRawWindowsDir(id))
 	_ = os.RemoveAll(s.cfg.AppIconsDir(id))
 	_ = os.RemoveAll(s.cfg.AppCertsDir(id))
 	_ = os.RemoveAll(s.cfg.AppProfilesDir(id))
@@ -612,24 +623,27 @@ func (s *Server) cleanupReleaseAssets(appID string, releaseID int64) {
 	}
 	_ = os.RemoveAll(s.cfg.ReleaseRawAPKDir(appID, releaseID))
 	_ = os.RemoveAll(s.cfg.ReleaseRawIPADir(appID, releaseID))
+	_ = os.RemoveAll(s.cfg.ReleaseRawWindowsDir(appID, releaseID))
 	_ = os.RemoveAll(s.cfg.ReleaseIconsDir(appID, releaseID))
 	_ = os.RemoveAll(s.cfg.ReleaseCertsDir(appID, releaseID))
 	_ = os.RemoveAll(s.cfg.ReleaseProfilesDir(appID, releaseID))
 	s.signer.DeleteReleaseSignedCache(appID, releaseID)
 }
 
-func (s *Server) packageDestPath(platform, id string, releaseID int64, version, build string) (string, string, error) {
-	ext := ".ipa"
-	dir := s.cfg.ReleaseRawIPADir(id, releaseID)
-	if releaseID <= 0 {
-		dir = s.cfg.AppRawIPADir(id)
+func (s *Server) packageDestPath(platform, id string, releaseID int64, version, build, filename string) (string, string, error) {
+	ext := packageExtension(platform, filename)
+	if ext == "" || releaseID <= 0 {
+		return "", "", errors.New("安装包格式或版本 ID 无效")
 	}
-	if platform == db.PlatformAndroid {
-		ext = ".apk"
+	ext = "." + ext
+	var dir string
+	switch platform {
+	case db.PlatformIOS:
+		dir = s.cfg.ReleaseRawIPADir(id, releaseID)
+	case db.PlatformAndroid:
 		dir = s.cfg.ReleaseRawAPKDir(id, releaseID)
-		if releaseID <= 0 {
-			dir = s.cfg.AppRawAPKDir(id)
-		}
+	case db.PlatformWindows:
+		dir = s.cfg.ReleaseRawWindowsDir(id, releaseID)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", "", err
@@ -638,6 +652,9 @@ func (s *Server) packageDestPath(platform, id string, releaseID int64, version, 
 	verSafe := safeASCIIFilename(version)
 	bldSafe := safeASCIIFilename(build)
 	stem := fmt.Sprintf("v%s_b%s", verSafe, bldSafe)
+	if platform == db.PlatformWindows && build == "" {
+		stem = "v" + verSafe
+	}
 	if verSafe == "app" && bldSafe == "app" {
 		stem = "release"
 	}
@@ -658,13 +675,24 @@ func (s *Server) packageDestPath(platform, id string, releaseID int64, version, 
 	return candidate, base, nil
 }
 
-func detectAndParsePackage(pkgPath, origFilename string) (*parsedPackage, error) {
+func detectAndParsePackage(up *uploadFormResult) (*parsedPackage, error) {
+	pkgPath, origFilename := up.TmpPath, up.OrigFilename
 	kind, err := detectPackageKind(pkgPath, origFilename)
 	if err != nil {
 		return nil, err
 	}
 
 	switch kind {
+	case db.PlatformWindows:
+		if err := validateWindowsVersion(up.Version, up.Build); err != nil {
+			return nil, err
+		}
+		base := filepath.Base(strings.ReplaceAll(origFilename, "\\", "/"))
+		name := strings.TrimSpace(strings.TrimSuffix(base, filepath.Ext(base)))
+		if name == "" {
+			name = "Windows 应用"
+		}
+		return &parsedPackage{Platform: kind, Name: name, Version: up.Version, Build: up.Build}, nil
 	case db.PlatformAndroid:
 		meta, err := apk.ParseFile(pkgPath, origFilename)
 		if err != nil {
@@ -692,19 +720,26 @@ func detectAndParsePackage(pkgPath, origFilename string) (*parsedPackage, error)
 			IconPNG:  meta.IconPNG,
 		}, nil
 	default:
-		return nil, errors.New("不支持的安装包格式，请上传 .ipa 或 .apk 文件")
+		return nil, errors.New("不支持的安装包格式，请上传 .ipa、.apk、.exe 或 .zip 文件")
 	}
 }
 
 func detectPackageKind(pkgPath, origFilename string) (string, error) {
+	ext := packageExtension(db.PlatformWindows, origFilename)
+	if ext == "exe" {
+		return db.PlatformWindows, validateWindowsEXE(pkgPath)
+	}
 	zr, err := zip.OpenReader(pkgPath)
 	if err != nil {
 		return "", fmt.Errorf("安装包格式无效（非有效 ZIP 压缩包）: %w", err)
 	}
 	defer zr.Close()
 
-	var hasManifest, hasPayload bool
+	var hasManifest, hasPayload, hasFile bool
 	for _, f := range zr.File {
+		if f.Mode().IsRegular() {
+			hasFile = true
+		}
 		if f.Name == "AndroidManifest.xml" {
 			hasManifest = true
 		} else if strings.HasPrefix(f.Name, "Payload/") && strings.HasSuffix(f.Name, "/Info.plist") {
@@ -728,7 +763,10 @@ func detectPackageKind(pkgPath, origFilename string) (string, error) {
 	if hasPayload {
 		return db.PlatformIOS, nil
 	}
-	return "", errors.New("无法识别的安装包：未找到 Info.plist (.ipa) 或 AndroidManifest.xml (.apk)")
+	if ext == "zip" && hasFile {
+		return db.PlatformWindows, nil
+	}
+	return "", errors.New("无法识别安装包，请上传有效的 APK、IPA、EXE 或非空 ZIP 文件")
 }
 
 func (s *Server) readPackageUploadStream(r *http.Request) (*uploadFormResult, error) {
@@ -756,7 +794,7 @@ func (s *Server) readPackageUploadStream(r *http.Request) (*uploadFormResult, er
 		}
 
 		switch part.FormName() {
-		case "package", "ipa", "apk", "file":
+		case "package", "ipa", "apk", "exe", "zip", "file":
 			if res.TmpPath != "" {
 				_ = part.Close()
 				continue
@@ -807,17 +845,23 @@ func (s *Server) readPackageUploadStream(r *http.Request) (*uploadFormResult, er
 			res.ReleaseNotes = strings.TrimSpace(string(raw))
 			res.HasReleaseNotes = true
 
-		case "app_id", "project_id":
+		case "app_id", "project_id", "version", "build":
 			raw, readErr := io.ReadAll(io.LimitReader(part, 129))
 			if readErr != nil || len(raw) > 128 || part.FileName() != "" {
 				cleanup()
 				return nil, fmt.Errorf("%s 格式无效", part.FormName())
 			}
 			_ = part.Close()
-			if part.FormName() == "app_id" {
-				res.AppID = strings.TrimSpace(string(raw))
-			} else {
-				res.ProjectID = strings.TrimSpace(string(raw))
+			value := strings.TrimSpace(string(raw))
+			switch part.FormName() {
+			case "app_id":
+				res.AppID = value
+			case "project_id":
+				res.ProjectID = value
+			case "version":
+				res.Version = value
+			case "build":
+				res.Build = value
 			}
 
 		default:
@@ -826,7 +870,7 @@ func (s *Server) readPackageUploadStream(r *http.Request) (*uploadFormResult, er
 	}
 
 	if res.TmpPath == "" {
-		return nil, errors.New("请选择 .ipa 或 .apk 安装包文件上传")
+		return nil, errors.New("请选择 .ipa、.apk、.exe 或 .zip 文件上传")
 	}
 	return res, nil
 }
@@ -1200,13 +1244,19 @@ func (s *Server) handleAdminUpdateRelease(w http.ResponseWriter, r *http.Request
 		newBuild = rel.Build
 	}
 	newNotes := strings.TrimSpace(req.ReleaseNotes)
+	if app.Platform == db.PlatformWindows {
+		if err := validateWindowsVersion(newVer, newBuild); err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 
 	oldPath := rel.FilePath
 	newPath := rel.FilePath
 	newFileName := rel.FileName
 
 	if newVer != rel.Version || newBuild != rel.Build {
-		dstPath, dstName, pathErr := s.packageDestPath(app.Platform, app.ID, relID, newVer, newBuild)
+		dstPath, dstName, pathErr := s.packageDestPath(app.Platform, app.ID, relID, newVer, newBuild, rel.FileName)
 		if pathErr != nil {
 			writeJSONError(w, http.StatusInternalServerError, "生成新版本文件名失败: "+pathErr.Error())
 			return

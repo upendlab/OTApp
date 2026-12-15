@@ -79,13 +79,7 @@ func (s *Server) handleLanding(w http.ResponseWriter, r *http.Request) {
 		initial = strings.ToUpper(string(rRune))
 	}
 
-	isAndroid := app.Platform == db.PlatformAndroid
-	extText := "ipa"
-	platformLabel := "iOS"
-	if isAndroid {
-		extText = "apk"
-		platformLabel = "Android"
-	}
+	extText := packageExtension(app.Platform, app.FileName)
 
 	shareURL := s.baseURL(r) + sharePath(app)
 	uploadedAt := app.CreatedAt
@@ -100,8 +94,12 @@ func (s *Server) handleLanding(w http.ResponseWriter, r *http.Request) {
 		activeRelease = release
 	}
 	// Old share pages still issue the ID filename used by installed QCS clients.
-	projectURL := platform == db.PlatformAndroid && app.ProjectSlug != "" && id == app.ProjectSlug
-	downloadAPKURL := s.signedAPKURL(app, activeRelease, projectURL, time.Now())
+	projectURL := platform != "" && app.ProjectSlug != "" && id == app.ProjectSlug
+	downloadURL := s.signedPackageURL(app, activeRelease, projectURL, time.Now())
+	if app.Platform == db.PlatformWindows && downloadURL == "" {
+		s.renderUnavailable(w, http.StatusNotFound, "暂无可用版本", "Windows 安装包暂不可用。")
+		return
+	}
 
 	type historyView struct {
 		ID           int64
@@ -138,22 +136,16 @@ func (s *Server) handleLanding(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var otherApp *db.App
+	type platformLink struct{ Path, Label string }
+	var otherPlatforms []platformLink
 	if app.ProjectID > 0 {
-		otherPlatform := db.PlatformAndroid
-		if isAndroid {
-			otherPlatform = db.PlatformIOS
-		}
-		if other, err := s.store.GetAppByDistributionSlug(otherPlatform, app.ProjectSlug); err == nil && other.Status == 1 {
-			otherApp = other
-		}
-	}
-	otherPath, otherLabel := "", ""
-	if otherApp != nil {
-		otherPath = sharePath(otherApp)
-		otherLabel = "Android"
-		if otherApp.Platform == db.PlatformIOS {
-			otherLabel = "iOS"
+		for _, platform := range distributionPlatforms {
+			if platform == app.Platform {
+				continue
+			}
+			if other, err := s.store.GetProjectAppBySlug(platform, app.ProjectSlug); err == nil && other.Status == 1 {
+				otherPlatforms = append(otherPlatforms, platformLink{sharePath(other), platformLabels[platform]})
+			}
 		}
 	}
 	shaShort := app.SHA256
@@ -167,16 +159,17 @@ func (s *Server) handleLanding(w http.ResponseWriter, r *http.Request) {
 		"UDID":           udid,
 		"HasIcon":        hasIcon,
 		"Initial":        initial,
-		"IsAndroid":      isAndroid,
-		"PlatformLabel":  platformLabel,
+		"IsAndroid":      app.Platform == db.PlatformAndroid,
+		"IsWindows":      app.Platform == db.PlatformWindows,
+		"PlatformLabel":  platformLabels[app.Platform],
 		"ExtText":        extText,
+		"ExtLabel":       strings.ToUpper(extText),
 		"FileSizeText":   formatBytes(app.FileSize),
 		"SHA256Short":    shaShort,
 		"CreatedAtISO":   uploadedAt.UTC().Format(time.RFC3339),
 		"ShareURL":       shareURL,
-		"OtherSharePath": otherPath,
-		"OtherPlatform":  otherLabel,
-		"DownloadAPKURL": downloadAPKURL,
+		"OtherPlatforms": otherPlatforms,
+		"DownloadURL":    downloadURL,
 		"History":        history,
 	})
 }
@@ -222,7 +215,7 @@ func (s *Server) handleMobileconfig(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "app not available", http.StatusNotFound)
 		return
 	}
-	if app.Platform == db.PlatformAndroid {
+	if app.Platform != db.PlatformIOS {
 		http.Error(w, "mobileconfig is only for iOS apps", http.StatusBadRequest)
 		return
 	}
@@ -259,7 +252,7 @@ func (s *Server) handleCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "app not available", http.StatusNotFound)
 		return
 	}
-	if app.Platform == db.PlatformAndroid {
+	if app.Platform != db.PlatformIOS {
 		http.Error(w, "callback is only for iOS apps", http.StatusBadRequest)
 		return
 	}
@@ -299,8 +292,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, "应用不存在或已下架")
 		return
 	}
-	if app.Platform == db.PlatformAndroid {
-		writeJSONError(w, http.StatusBadRequest, "Android 应用无需签名")
+	if app.Platform != db.PlatformIOS {
+		writeJSONError(w, http.StatusBadRequest, "仅 iOS 应用支持签名")
 		return
 	}
 
@@ -327,8 +320,8 @@ func (s *Server) handleRetry(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, "应用不存在或已下架")
 		return
 	}
-	if app.Platform == db.PlatformAndroid {
-		writeJSONError(w, http.StatusBadRequest, "Android 应用无需签名")
+	if app.Platform != db.PlatformIOS {
+		writeJSONError(w, http.StatusBadRequest, "仅 iOS 应用支持签名")
 		return
 	}
 	s.signer.DeleteAppSignedCache(app.ID)
@@ -357,7 +350,7 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	app, err := s.store.GetApp(appID)
-	if err != nil || app.Status != 1 || app.Platform == db.PlatformAndroid {
+	if err != nil || app.Status != 1 || app.Platform != db.PlatformIOS {
 		http.NotFound(w, r)
 		return
 	}
@@ -387,41 +380,50 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	if !s.validDownloadSignature(r, time.Now()) {
-		http.Error(w, "????????????????????", http.StatusForbidden)
+		http.Error(w, "下载链接无效或已过期", http.StatusForbidden)
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	file := strings.TrimSpace(r.PathValue("file"))
-	switch {
-	case strings.HasSuffix(file, ".apk"):
-		s.handleDownloadAPK(w, r, file)
-	case strings.HasSuffix(file, ".ipa"):
+	if strings.HasSuffix(file, ".ipa") {
 		s.handleDownloadIPA(w, r, file)
-	default:
-		http.NotFound(w, r)
+		return
 	}
-}
 
-func (s *Server) handleDownloadAPK(w http.ResponseWriter, r *http.Request, file string) {
-	fileName, filePath, err := s.resolveDownloadAPK(file, r.URL.Query().Get("release"))
+	fileName, filePath, err := s.resolveDownloadPackage(file, r.URL.Query().Get("release"))
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+	switch filepath.Ext(fileName) {
+	case ".apk":
+		w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+	case ".zip":
+		w.Header().Set("Content-Type", "application/zip")
+	case ".exe":
+		w.Header().Set("Content-Type", "application/vnd.microsoft.portable-executable")
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fileName))
 	http.ServeFile(w, r, filePath)
 }
 
 // Both callers verify the signature, which binds the original filename and release.
-func (s *Server) resolveDownloadAPK(file, release string) (string, string, error) {
-	if !strings.HasSuffix(file, ".apk") {
+func (s *Server) resolveDownloadPackage(file, release string) (string, string, error) {
+	ext := filepath.Ext(file)
+	var platform string
+	switch ext {
+	case ".exe", ".zip":
+		platform = db.PlatformWindows
+	case ".apk":
+		platform = db.PlatformAndroid
+	default:
 		return "", "", db.ErrNotFound
 	}
 	var app *db.App
 	var rel *db.AppRelease
 	var err error
-	projectFile := strings.Contains(file, "_android_")
+	projectFile := strings.Contains(file, "_"+platform+"_")
 	if projectFile {
 		relID, parseErr := strconv.ParseInt(release, 10, 64)
 		if parseErr != nil || relID <= 0 {
@@ -434,11 +436,11 @@ func (s *Server) resolveDownloadAPK(file, release string) (string, string, error
 		// Use the signed release to find the application even after a project is renamed.
 		app, err = s.store.GetApp(rel.AppID)
 	} else {
-		stem := strings.TrimSuffix(file, ".apk")
+		stem := strings.TrimSuffix(file, ext)
 		appID, _, _ := strings.Cut(stem, "_")
 		app, err = s.store.GetApp(signer.SanitizeUDID(appID))
 	}
-	if err != nil || app.Status != 1 || app.Platform != db.PlatformAndroid {
+	if err != nil || app.Status != 1 || app.Platform != platform {
 		return "", "", db.ErrNotFound
 	}
 	if release := strings.TrimSpace(release); !projectFile && release != "" {
@@ -455,6 +457,9 @@ func (s *Server) resolveDownloadAPK(file, release string) (string, string, error
 	if rel != nil {
 		filePath, version = rel.FilePath, rel.Version
 	}
+	if "."+packageExtension(platform, filePath) != ext {
+		return "", "", db.ErrNotFound
+	}
 	info, err := os.Stat(filePath)
 	if err != nil || !info.Mode().IsRegular() {
 		return "", "", db.ErrNotFound
@@ -462,7 +467,7 @@ func (s *Server) resolveDownloadAPK(file, release string) (string, string, error
 	if projectFile {
 		return file, filePath, nil
 	}
-	return distributionPackageName(app, version, "apk"), filePath, nil
+	return distributionPackageName(app, version, ext[1:]), filePath, nil
 }
 
 func (s *Server) handleDownloadIPA(w http.ResponseWriter, r *http.Request, file string) {
@@ -480,7 +485,7 @@ func (s *Server) handleDownloadIPA(w http.ResponseWriter, r *http.Request, file 
 	}
 
 	app, err := s.store.GetApp(appID)
-	if err != nil || app.Status != 1 {
+	if err != nil || app.Status != 1 || app.Platform != db.PlatformIOS {
 		http.NotFound(w, r)
 		return
 	}
