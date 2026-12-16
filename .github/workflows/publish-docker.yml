@@ -1,11 +1,9 @@
 name: Publish Docker image
 
 on:
-  push:
-    tags:
-      - '**'
   release:
     types: [published]
+  workflow_dispatch:
 
 concurrency:
   group: publish-docker-${{ github.ref }}
@@ -13,13 +11,12 @@ concurrency:
 
 jobs:
   publish:
-    if: github.event_name == 'release' || github.event.created
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
-      - name: Check out the tagged commit
+      - name: Check out the selected commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -30,7 +27,9 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           flavor: latest=false
-          tags: type=ref,event=tag
+          tags: |
+            type=ref,event=tag
+            type=sha,enable=${{ github.ref_type == 'branch' }}
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
