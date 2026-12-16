@@ -1,11 +1,6 @@
 services:
   otapp:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        GOPROXY: https://goproxy.cn,direct
-    image: otapp:latest
+    image: ghcr.io/upendlab/otapp:${OTAPP_VERSION:-latest}
     container_name: otapp
     restart: unless-stopped
     ports:

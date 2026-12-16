@@ -4,13 +4,41 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      sync_latest:
+        description: '仅将 latest 指向最新正式 Release 的已有镜像（不重新构建）'
+        type: boolean
+        default: false
 
 concurrency:
   group: publish-docker-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  sync-latest:
+    if: github.event_name == 'workflow_dispatch' && inputs.sync_latest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag the existing stable release image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ && "$tag" != latest ]]
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx imagetools create --prefer-index=false --tag "$image:latest" "$image:$tag"
+
   publish:
+    if: github.event_name == 'release' || !inputs.sync_latest
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -28,8 +56,9 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           flavor: latest=false
           tags: |
-            type=ref,event=tag
-            type=sha,enable=${{ github.ref_type == 'branch' }}
+            type=ref,event=tag,enable=${{ github.ref_name != 'latest' }}
+            type=sha,enable=${{ github.ref_type == 'branch' || github.ref_name == 'latest' }}
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
