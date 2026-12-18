@@ -121,6 +121,7 @@ func main() {
 		_ = httpServer.Shutdown(ctx)
 	}()
 
+	go srvHandler.SyncDevices(stopClean)
 	log.Printf("OTApp server listening on %s (data=%s, domain=%s)", snap.Server.Listen, snap.Paths.DataDir, snap.Server.Domain)
 	if setupCode := srvHandler.AdminSetupCode(); setupCode != "" {
 		log.Printf("[setup] 请打开 /admin 设置管理员账号和密码。初始化码 %s", setupCode)

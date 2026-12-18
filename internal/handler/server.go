@@ -14,6 +14,7 @@ import (
 )
 
 type Server struct {
+	pool      devicePool
 	cfg       *config.Config
 	store     *db.Store
 	signer    *signer.Manager
@@ -109,6 +110,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("PATCH /api/admin/apps/{id}/status", s.requireAuth(s.handleAdminToggleStatus))
 	s.mux.HandleFunc("DELETE /api/admin/apps/{id}", s.requireAuth(s.handleAdminDeleteApp))
 	s.mux.HandleFunc("GET /api/admin/devices", s.requireAuth(s.handleAdminListDevices))
+	s.mux.HandleFunc("POST /api/admin/devices/sync", s.requireAuth(s.handleAdminListDevices))
 	s.mux.HandleFunc("GET /api/admin/settings", s.requireAuth(s.handleAdminGetSettings))
 	s.mux.HandleFunc("PUT /api/admin/settings", s.requireAuth(s.handleAdminUpdateSettings))
 	s.mux.HandleFunc("POST /api/admin/settings/upload-cert", s.requireAuth(s.handleAdminUploadCert))

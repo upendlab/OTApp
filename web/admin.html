@@ -333,6 +333,18 @@
       justify-content: space-between;
       gap: 12px;
     }
+    #uploadTasks {
+      flex: 0 0 100%;
+      min-width: 0;
+      max-height: 24vh;
+      overflow: auto;
+      font-size: 13px;
+    }
+    #uploadTasks:empty { display: none; }
+    .upload-task { padding: 6px 0; border-top: 1px solid var(--border); }
+    .upload-summary { display: flex; align-items: center; gap: 10px; }
+    .upload-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .upload-error { color: var(--danger); overflow-wrap: anywhere; }
     .appbar-left {
       display: flex;
       align-items: center;
@@ -559,6 +571,21 @@
       background: var(--surface-pill);
       color: var(--text-muted);
     }
+    .app-menu {
+      position: fixed; inset: auto; margin: 0; padding: 5px; width: 144px;
+      max-height: 80vh; overflow: auto; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 28px #0002;
+    }
+    .app-menu .btn { width: 100%; justify-content: flex-start; background: transparent; color: var(--text); border: none; }
+    .app-menu .btn:hover { background: var(--surface-hover); }
+    .app-menu .btn-danger { color: var(--danger); }
+    #appDetail { display: grid; gap: 16px; overflow-wrap: anywhere; }
+    #appDetail section { padding: 18px; }
+    #appDetail h2 { margin: 0 0 12px; font-size: 16px; }
+    .app-facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(200px,100%),1fr)); gap: 16px; margin: 20px 0; }
+    .app-facts dt { font-size: 12px; color: var(--text-muted); }
+    .app-facts dd { margin: 4px 0 0; }
+    .version-row { padding: 14px 0; border-top: 1px solid var(--border); line-height: 1.7; }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -766,6 +793,9 @@
       margin: 0 0 12px;
     }
     .toast {
+      max-width: 90vw;
+      overflow-wrap: anywhere;
+      pointer-events: none;
       position: fixed;
       bottom: 24px;
       left: 50%;
@@ -940,6 +970,7 @@
             <span>上传应用</span>
           </button>
         </div>
+        <div id="uploadTasks" aria-label="安装包上传任务" role="region"></div>
       </header>
 
       <div class="content-body">
@@ -950,7 +981,7 @@
             <div class="stat-sub" id="statAppsBreakdown">Android 0 · iOS 0 · Windows 0</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">iOS 设备池占用</div>
+            <div class="stat-label" title="本地登记设备数 / 系统配置上限，未同步 Apple 账户用量">iOS 设备池占用（本地）</div>
             <div class="stat-val">
               <span id="statDevices">0</span>
               <span style="font-size: 14px; color: var(--text-muted); font-weight: 500;">/ <span id="statMaxDevices">100</span></span>
@@ -960,6 +991,7 @@
         </div>
 
         <!-- Apps Table View -->
+        <div id="appDetail" class="hidden"></div>
         <div id="appsPanel" class="table-card">
           <div class="table-toolbar">
             <span style="font-size: 13px; color: var(--text-muted);" id="appsToolbarSummary">共 0 个应用</span>
@@ -1008,17 +1040,29 @@
 
         <div id="devicesPanel" class="table-card hidden">
           <div class="table-toolbar">
-            <span style="font-size: 13px; color: var(--text-muted);">已注册 iOS 设备（全局共享 100 台上限）</span>
-            <button class="btn btn-outline btn-sm" onclick="loadDevices()">刷新设备</button>
+            <strong>Apple 设备与本地登记</strong>
+            <div class="project-actions">
+              <select id="deviceSource" aria-label="登记来源" onchange="renderDevices()">
+                <option value="">全部来源</option><option value="local">本地登记</option><option value="external">外部登记</option>
+              </select>
+              <button id="syncDevices" class="btn btn-outline btn-sm" onclick="loadDevices(true)">立即同步</button>
+            </div>
+          </div>
+          <div style="padding: 14px 18px;line-height:1.8">
+            <strong id="deviceSummary"></strong>
+            <div id="deviceSyncInfo" role="status" style="font-size:13px"></div>
+            <div class="stat-sub">每 10 分钟自动同步。外部登记指 Apple 列表中无本地 UDID 记录的设备。统计包含禁用设备，不代表年度剩余额度。</div>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>UDID</th>
+                  <th>设备 / UDID</th>
+                  <th>登记来源</th>
+                  <th>Apple 状态</th>
                   <th>设备型号</th>
                   <th>系统版本</th>
-                  <th>绑定时间</th>
+                  <th>Apple 添加 / 本地登记</th>
                 </tr>
               </thead>
               <tbody id="devicesTableBody">
@@ -1328,10 +1372,7 @@
           <input id="iconFile" type="file" accept="image/png" style="font-size: 13px;" />
         </div>
 
-        <div id="uploadProgressWrap" class="hidden">
-          <div style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 6px;" id="uploadProgressText">上传中 0%</div>
-          <div class="progress-track"><div id="uploadProgressBar" class="progress-fill" style="width: 0%"></div></div>
-        </div>
+        <div class="section-desc">提交后自动收起侧边栏，可继续其他操作。上传完成前请勿刷新或关闭页面。</div>
 
         <div style="margin-top: auto; display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border);">
           <button class="btn btn-outline" type="button" onclick="closeUploadDrawer()">取消</button>
@@ -1503,7 +1544,7 @@
   <input id="hiddenReleaseIconInput" type="file" accept="image/png" class="hidden" />
   <input id="hiddenCertInput" type="file" class="hidden" />
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status"></div>
 
   <script>
     let currentApps = [];
@@ -1636,10 +1677,14 @@
     }
 
     function syncProjectRoute() {
+      if (location.hash.startsWith("#apps/")) {
+        switchView("detail", 0, true);
+        return;
+      }
       const route = /^#projects(?:\/([1-9]\d*))?$/.exec(location.hash);
       if (route) {
         switchView("projects", Number(route[1] || 0), true);
-      } else if (currentView === "projects") {
+      } else if (currentView === "projects" || currentView === "detail") {
         switchView("all", 0, true);
       }
     }
@@ -1647,7 +1692,7 @@
     window.addEventListener("hashchange", syncProjectRoute);
 
     function switchView(view, projectID = 0, fromRoute = false) {
-      if (!fromRoute && (view === "projects" || currentView === "projects")) {
+      if (!fromRoute && (view === "projects" || currentView === "projects" || currentView === "detail")) {
         const hash = view === "projects" ? "#projects" : "";
         if (location.hash !== hash) history.pushState(null, "", location.pathname + location.search + hash);
       }
@@ -1663,6 +1708,7 @@
 
       const titles = {
         all: "全部应用",
+        detail: "应用详情",
         android: "Android 应用 (APK)",
         ios: "iOS 应用 (IPA)",
         windows: "Windows 应用 (EXE / ZIP)",
@@ -1675,7 +1721,8 @@
       const isApps = view === "all" || platforms.includes(view);
       document.getElementById("appsPanel").classList.toggle("hidden", !isApps);
       document.getElementById("projectsPanel").classList.toggle("hidden", view !== "projects");
-      document.getElementById("dashboardStats").classList.toggle("hidden", view === "projects");
+      document.getElementById("dashboardStats").classList.toggle("hidden", view === "projects" || view === "detail");
+      document.getElementById("appDetail").classList.toggle("hidden", view !== "detail");
       document.getElementById("devicesPanel").classList.toggle("hidden", view !== "devices");
       document.getElementById("settingsPanel").classList.toggle("hidden", view !== "settings");
       document.getElementById("searchWrap").classList.toggle("hidden", !isApps);
@@ -2093,7 +2140,87 @@
       </span>`;
     }
 
+    function appActions(app) {
+      const plat = app.platform || "ios";
+      const toggleBtn = app.status === 1
+        ? `<button class="btn btn-warning btn-sm" onclick="toggleStatus('${app.id}', 0, this)">下架</button>`
+        : `<button class="btn btn-success btn-sm" onclick="toggleStatus('${app.id}', 1, this)">启用</button>`;
+      return `
+      <button class="btn btn-primary btn-sm" onclick="openShareModal('${app.id}')">分享</button>
+      <button class="btn btn-outline btn-sm" onclick="openReleasesModal('${app.id}')">版本</button>
+      ${plat === "ios" ? `<button class="btn btn-outline btn-sm" onclick="openSigningModal('${app.id}')">证书</button>` : ""}
+      <button class="btn btn-outline btn-sm" onclick="openEditModal('${app.id}')">${app.project_id ? "更新日志" : "编辑"}</button>
+      <button class="btn btn-outline btn-sm" onclick="triggerReplacePackage('${app.id}', '${plat}')">更新包</button>
+      <button class="btn btn-outline btn-sm" onclick="triggerIconUpload('${app.id}')">换图标</button>
+      ${toggleBtn}
+      <button class="btn btn-danger btn-sm" data-name="${escapeHtml(app.name)}" onclick="deleteApp('${app.id}', this.dataset.name)">删除</button>`;
+    }
+
+    function showAppMenu(button) {
+      const menu = button.nextElementSibling;
+      if (menu.matches(":popover-open")) return menu.hidePopover();
+      menu.showPopover();
+      const rect = button.getBoundingClientRect();
+      menu.style.left = Math.max(6, rect.right - menu.offsetWidth) + "px";
+      menu.style.top = (rect.bottom + menu.offsetHeight + 8 < innerHeight
+        ? rect.bottom + 4 : Math.max(4, rect.top - menu.offsetHeight - 4)) + "px";
+    }
+
+    async function renderAppDetail() {
+      const panel = document.getElementById("appDetail");
+      const app = currentApps.find(a => "#apps/" + encodeURIComponent(a.id) === location.hash);
+      panel.innerHTML = '<div><button class="btn btn-outline btn-sm" onclick="switchView(\'all\')">← 返回应用列表</button></div>';
+      if (!app) {
+        panel.append(appsLoaded ? "应用不存在或已删除" : "正在加载应用…");
+        return;
+      }
+      const project = currentProjects.find(p => p.id === app.project_id);
+      const related = project ? currentApps.filter(a => a.project_id === project.id && a.id !== app.id) : [];
+      const path = appSharePath(app);
+      const facts = [
+        ["当前版本", "v" + app.version + (app.build ? " (" + app.build + ")" : "")],
+        ["应用标识", app.bundle_id || app.id], ["安装包", app.file_name || "—"],
+        ["文件大小", formatBytes(app.file_size)], ["创建时间", (app.created_at || "").replace("T"," ").slice(0,16)]
+      ];
+      panel.insertAdjacentHTML("beforeend", `
+        <section class="table-card">
+          <div class="project-actions">
+            ${app.icon_path ? `<img class="app-thumb" src="/icons/${encodeURIComponent(app.id)}.png?t=${Date.now()}" alt="">` : ""}
+            <strong style="font-size:20px">${escapeHtml(app.name)}</strong> ${platformBadgeHtml(app.platform)}
+            ${app.status === 1 ? '<span class="pill pill-on">分发中</span>' : '<span class="pill pill-off">已下架</span>'}
+          </div>
+          <dl class="app-facts">${facts.map(([key,value]) => `<div><dt>${key}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}
+            <div><dt>分发链接</dt><dd><a class="link-chip" href="${path}" target="_blank">${path}</a></dd></div>
+          </dl>
+          <div class="project-actions">${appActions(app)}</div>
+        </section>
+        <section class="table-card"><h2>关联项目与其他平台</h2>
+          <div class="project-actions">
+            ${project ? `<a class="btn btn-outline btn-sm" href="#projects/${project.id}">${escapeHtml(project.name)} ↗</a>` : '未关联项目 <a class="link-chip" href="#projects">管理项目</a>'}
+            ${related.map(a => `<a class="link-chip" href="#apps/${encodeURIComponent(a.id)}">${platformLabels[a.platform]} · ${escapeHtml(a.name)} v${escapeHtml(a.version)}</a>`).join("")}
+          </div>
+        </section>
+        <section class="table-card"><h2>版本记录</h2><div class="versions">加载中…</div></section>`);
+      const list = panel.querySelector(".versions");
+      try {
+        const response = await fetch(`/api/admin/apps/${encodeURIComponent(app.id)}/releases`, {cache:"no-store"});
+        if (!response.ok) throw new Error();
+        const data = await apiResponse(response);
+        const activeID = (data.app || app).active_release_id;
+        list.innerHTML = (data.releases || []).map((r,i) => `
+          <div class="version-row">
+            <strong>v${escapeHtml(r.version)} ${r.build ? "(" + escapeHtml(r.build) + ")" : ""}</strong>
+            ${(activeID ? activeID === r.id : i === 0) ? '<span class="pill pill-on">当前版本</span>' : ""}
+            <div class="stat-sub">${escapeHtml((r.created_at || "").replace("T"," ").slice(0,16))} · ${formatBytes(r.file_size)} · ${escapeHtml(r.file_name)}</div>
+            <div style="white-space:pre-wrap">${escapeHtml(r.release_notes)}</div>
+          </div>`).join("") || "暂无版本记录";
+      } catch {
+        list.innerHTML = '版本加载失败 <button class="btn btn-outline btn-sm" onclick="renderAppDetail()">重试</button>';
+      }
+    }
+
     function renderAppsTable() {
+      if (currentView === "detail") return renderAppDetail();
       const project = document.getElementById("projectFilter").value;
       const q = (document.getElementById("searchInput").value || "").trim().toLowerCase();
       const filtered = currentApps.filter(a => {
@@ -2130,9 +2257,6 @@
         const statusPill = app.status === 1
           ? '<span class="pill pill-on">分发中</span>'
           : '<span class="pill pill-off">已下架</span>';
-        const toggleBtn = app.status === 1
-          ? `<button class="btn btn-warning btn-sm" onclick="toggleStatus('${app.id}', 0, this)">下架</button>`
-          : `<button class="btn btn-success btn-sm" onclick="toggleStatus('${app.id}', 1, this)">启用</button>`;
         const sharePath = appSharePath(app);
         const projectName = currentProjects.find(project => project.id === app.project_id)?.name;
         const sizeText = formatBytes(app.file_size);
@@ -2144,7 +2268,7 @@
               <div class="app-cell">
                 ${iconHtml}
                 <div style="min-width: 0;">
-                  <div style="font-weight: 600;">${escapeHtml(app.name)}</div>
+                  <a href="#apps/${encodeURIComponent(app.id)}" style="font-weight:600;color:inherit">${escapeHtml(app.name)}</a>
                   <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(projectName || created)}</div>
                 </div>
               </div>
@@ -2164,14 +2288,9 @@
             <td>${statusPill}</td>
             <td>
               <div class="actions">
-                <button class="btn btn-primary btn-sm" onclick="openShareModal('${app.id}')">分享</button>
-                <button class="btn btn-outline btn-sm" onclick="openReleasesModal('${app.id}')">版本</button>
-                ${plat === "ios" ? `<button class="btn btn-outline btn-sm" onclick="openSigningModal('${app.id}')">证书</button>` : ""}
-                <button class="btn btn-outline btn-sm" onclick="openEditModal('${app.id}')">${app.project_id ? "更新日志" : "编辑"}</button>
-                <button class="btn btn-outline btn-sm" onclick="triggerReplacePackage('${app.id}', '${plat}')">更新包</button>
-                <button class="btn btn-outline btn-sm" onclick="triggerIconUpload('${app.id}')">换图标</button>
-                ${toggleBtn}
-                <button class="btn btn-danger btn-sm" data-name="${escapeHtml(app.name)}" onclick="deleteApp('${app.id}', this.dataset.name)">删除</button>
+                <a class="btn btn-outline btn-sm" href="#apps/${encodeURIComponent(app.id)}">详情</a>
+                <button class="btn btn-ghost btn-sm" onclick="showAppMenu(this)">更多 ▾</button>
+                <div class="app-menu" popover onclick="this.hidePopover()">${appActions(app)}</div>
               </div>
             </td>
           </tr>
@@ -2179,22 +2298,86 @@
       }).join("");
     }
 
-    async function loadDevices() {
-      const resp = await fetch("/api/admin/devices");
-      if (!resp.ok) return;
-      const data = await apiResponse(resp);
-      const list = data.devices || [];
+    let deviceData, deviceRequest = 0, manualSync = false;
+    let deviceTimer;
+    async function loadDevices(manual = false) {
+      if (manualSync) return;
+      const request = ++deviceRequest;
+      const button = document.getElementById("syncDevices");
+      manualSync = manual;
+      clearTimeout(deviceTimer);
+      if (manual) {
+        button.disabled = true;
+        button.textContent = "同步中…";
+      }
+      try {
+        const resp = await fetch("/api/admin/devices" + (manual ? "/sync" : ""), {method: manual ? "POST" : "GET", cache:"no-store"});
+        if (!resp.ok) throw new Error();
+        const data = await apiResponse(resp);
+        if (request !== deviceRequest) return;
+        deviceData = data;
+        renderDevices();
+        if (manual && data.apple.updated && !data.apple.error && !data.apple.syncing) showToast("Apple 设备已同步");
+      } catch {
+        if (request === deviceRequest) document.getElementById("deviceSyncInfo").textContent = "设备列表读取失败，请重试";
+      } finally {
+        if (request === deviceRequest) {
+          manualSync = false;
+          button.disabled = false;
+          button.textContent = "立即同步";
+          deviceTimer = setTimeout(() => {
+            if (currentView === "devices" && !document.hidden) loadDevices();
+          }, deviceData?.apple?.syncing ? 3000 : 30000);
+        }
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && currentView === "devices") loadDevices();
+    });
+
+    function renderDevices() {
+      if (!deviceData) return;
+      const {devices, apple} = deviceData;
+      const key = id => id.trim().toUpperCase();
+      const rows = new Map(devices.map(d => [key(d.udid), {...d, source:"local"}]));
+      const classes = new Map();
+      let disabled = 0, external = 0, registered = 0;
+      for (const {attributes:a} of apple.devices || []) {
+        const id = key(a.udid);
+        const d = rows.get(id) || {udid:a.udid, source:"external"};
+        if (!id || d.apple) continue;
+        registered++;
+        if (d.source === "external") external++;
+        d.apple = a;
+        rows.set(id,d);
+        const family = a.deviceClass || "其他";
+        classes.set(family, (classes.get(family) || 0) + 1);
+        if (a.status === "DISABLED") disabled++;
+      }
+      const time = value => value ? new Date(value).toLocaleString("zh-CN",{hour12:false}) : "—";
+      const groups = [...classes].map(([name,count]) => name + " " + count).join(" · ");
+      document.getElementById("deviceSummary").textContent = "本地登记 " + devices.length +
+        (apple.updated ? ` · 外部登记 ${external} · Apple 已登记 ${registered}（禁用 ${disabled}） ${groups}` : "");
+      const info = document.getElementById("deviceSyncInfo");
+      info.style.color = apple.error ? "var(--danger)" : "var(--text-muted)";
+      info.textContent = [apple.syncing ? "正在同步 Apple 设备…" : apple.error,
+        apple.updated ? "上次成功同步 " + time(apple.updated) : "尚无 Apple 同步数据"].filter(Boolean).join(" · ");
+      const source = document.getElementById("deviceSource").value;
+      const list = [...rows.values()].filter(d => !source || d.source === source);
       const tbody = document.getElementById("devicesTableBody");
       if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color: var(--text-muted); padding: 32px;">暂无已注册 iOS 设备</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:32px">暂无匹配设备</td></tr>';
         return;
       }
       tbody.innerHTML = list.map(d => `
         <tr>
-          <td class="mono">${escapeHtml(d.udid)}</td>
-          <td>${escapeHtml(d.product || "-")}</td>
+          <td>${escapeHtml(d.apple?.name)}<div class="mono">${escapeHtml(d.udid)}</div></td>
+          <td>${d.source === "local" ? "本地登记" : "外部登记"}</td>
+          <td>${d.apple ? (d.apple.status === "ENABLED" ? "已启用" : d.apple.status === "DISABLED" ? "已禁用" : "未知") : apple.updated ? "未匹配" : "未同步"}</td>
+          <td>${escapeHtml(d.apple?.model || d.product || "-")}</td>
           <td>${escapeHtml(d.os_version || "-")}</td>
-          <td style="color: var(--text-muted); font-size: 12.5px;">${escapeHtml((d.registered_at || "").replace("T", " ").slice(0, 19))}</td>
+          <td style="color: var(--text-muted); font-size: 12.5px;">${time(d.apple?.addedDate)}<br>${time(d.registered_at)}</td>
         </tr>
       `).join("");
     }
@@ -2309,44 +2492,72 @@
       if (notes) formData.append("release_notes", notes);
       if (iconInput.files.length) formData.append("icon", iconInput.files[0]);
 
-      const btn = document.getElementById("uploadBtn");
-      const wrap = document.getElementById("uploadProgressWrap");
-      const bar = document.getElementById("uploadProgressBar");
-      const text = document.getElementById("uploadProgressText");
+      if (startPackageUpload(uploadTargetID, formData)) {
+        closeUploadDrawer();
+        document.getElementById("uploadForm").reset();
+      }
+    }
 
-      btn.disabled = true;
-      wrap.classList.remove("hidden");
+    function startPackageUpload(targetID, formData) {
+      const filename = formData.get("package").name;
+      const task = document.createElement("div");
+      task.className = "upload-task";
+      task.innerHTML = `
+        <div class="upload-summary">
+          <strong class="upload-name"></strong>
+          <span>上传中 0%</span>
+          <button type="button" class="btn btn-ghost btn-sm hidden">关闭</button>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width:0%"></div></div>
+        <div class="upload-error" role="alert"></div>`;
+      const name = task.querySelector("strong");
+      name.textContent = name.title = filename;
+      const status = task.querySelector("span");
+      const bar = task.querySelector(".progress-fill");
+      const dismiss = task.querySelector("button");
+      dismiss.onclick = () => task.remove();
+      document.getElementById("uploadTasks").prepend(task);
+
+      function fail(message) {
+        bar.parentElement.remove();
+        status.textContent = "上传失败";
+        task.querySelector(".upload-error").textContent = message;
+        dismiss.classList.remove("hidden");
+      }
 
       const xhr = new XMLHttpRequest();
-      xhr.open(uploadTargetID ? "PUT" : "POST", uploadTargetID ? `/api/admin/apps/${encodeURIComponent(uploadTargetID)}/package` : "/api/admin/apps");
       xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable) {
-          const pct = Math.round((ev.loaded / ev.total) * 100);
-          bar.style.width = pct + "%";
-          text.textContent = pct < 100 ? `上传中 ${pct}%` : "正在校验并保存安装包…";
-        }
+        if (!ev.lengthComputable || !ev.total) return;
+        const pct = Math.floor(ev.loaded / ev.total * 100);
+        bar.style.width = pct + "%";
+        status.textContent = `上传中 ${pct}%`;
       };
-      xhr.onload = async () => {
-        btn.disabled = false;
-        wrap.classList.add("hidden");
-        bar.style.width = "0%";
+      xhr.upload.onload = () => {
+        bar.style.width = "100%";
+        status.textContent = "正在校验并保存…";
+      };
+      xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300) {
-          document.getElementById("uploadForm").reset();
-          document.getElementById("pkgPreview").classList.add("hidden");
-          closeUploadDrawer();
-          if (await loadApps()) showToast("安装包已上传");
+          status.textContent = "上传完成";
+          setTimeout(() => task.remove(), 5000);
+          showToast(`上传完成 · ${filename}`);
+          loadApps();
         } else {
-          let msg = "上传失败";
+          let msg = `服务器返回错误（${xhr.status}），请重试`;
           try { msg = JSON.parse(xhr.responseText).message || msg; } catch (_) {}
-          alert(msg);
+          fail(msg);
         }
       };
-      xhr.onerror = () => {
-        btn.disabled = false;
-        wrap.classList.add("hidden");
-        alert("网络错误，上传中断");
-      };
-      xhr.send(formData);
+      xhr.onerror = () => fail("网络错误，上传中断，请重新上传");
+      xhr.onabort = () => fail("上传已中断，请重新上传");
+      try {
+        xhr.open(targetID ? "PUT" : "POST", targetID ? `/api/admin/apps/${encodeURIComponent(targetID)}/package` : "/api/admin/apps");
+        xhr.send(formData);
+        return true;
+      } catch {
+        fail("无法启动上传，请重试");
+        return false;
+      }
     }
 
     /* Releases & Per-App Signing Modals */

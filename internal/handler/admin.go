@@ -69,6 +69,10 @@ func (s *Server) handleAdminListApps(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminListDevices(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodPost {
+		s.refreshDevices()
+	}
 	devices, err := s.store.ListDevices()
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
@@ -79,6 +83,7 @@ func (s *Server) handleAdminListDevices(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"devices":     devices,
+		"apple":       s.pool.snapshot(s.cfg.Snapshot().Apple),
 		"max_devices": s.cfg.Snapshot().Apple.MaxDevices,
 	})
 }

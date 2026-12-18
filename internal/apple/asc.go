@@ -309,30 +309,57 @@ func (c *Client) findDeviceByUDID(udid string) (string, error) {
 	return out.Data[0].ID, nil
 }
 
-// ListEnabledIOSDevices returns all enabled iOS device resource IDs and their UDIDs.
-func (c *Client) ListEnabledIOSDevices() (deviceIDs []string, udids []string, err error) {
-	nextURL := ascBaseURL + "/devices?filter[platform]=IOS&filter[status]=ENABLED&limit=200"
+type Device struct {
+	ID         string `json:"id"`
+	Attributes struct {
+		UDID   string `json:"udid"`
+		Name   string `json:"name"`
+		Model  string `json:"model"`
+		Class  string `json:"deviceClass"`
+		Status string `json:"status"`
+		Added  string `json:"addedDate"`
+	} `json:"attributes"`
+}
+
+func (c *Client) ListIOSDevices(enabledOnly bool) ([]Device, error) {
+	nextURL := ascBaseURL + "/devices?filter[platform]=IOS&limit=200"
+	if enabledOnly {
+		nextURL += "&filter[status]=ENABLED"
+	}
+	var devices []Device
+	seen := map[string]bool{}
 	for nextURL != "" {
+		if seen[nextURL] || !strings.HasPrefix(nextURL, ascBaseURL+"/devices?") {
+			return nil, errors.New("invalid Apple device pagination")
+		}
+		seen[nextURL] = true
 		var out struct {
-			Data []struct {
-				ID         string `json:"id"`
-				Attributes struct {
-					UDID string `json:"udid"`
-				} `json:"attributes"`
-			} `json:"data"`
+			Data  []Device `json:"data"`
 			Links struct {
 				Next string `json:"next"`
 			} `json:"links"`
 		}
 		_, _, err := c.doRequest(http.MethodGet, nextURL, nil, &out)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		for _, d := range out.Data {
-			deviceIDs = append(deviceIDs, d.ID)
-			udids = append(udids, d.Attributes.UDID)
+		if out.Data == nil {
+			return nil, errors.New("missing Apple device list")
 		}
+		devices = append(devices, out.Data...)
 		nextURL = out.Links.Next
+	}
+	return devices, nil
+}
+
+func (c *Client) ListEnabledIOSDevices() (deviceIDs []string, udids []string, err error) {
+	devices, err := c.ListIOSDevices(true)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, d := range devices {
+		deviceIDs = append(deviceIDs, d.ID)
+		udids = append(udids, d.Attributes.UDID)
 	}
 	return deviceIDs, udids, nil
 }
