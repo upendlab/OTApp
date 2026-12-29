@@ -60,10 +60,17 @@ func TestDeviceCapAndCacheCleanup(t *testing.T) {
 	_ = os.MkdirAll(filepath.Dir(oldFile), 0o755)
 	_ = os.WriteFile(oldFile, []byte("old"), 0o644)
 	_ = os.WriteFile(freshFile, []byte("fresh"), 0o644)
+	app.ActiveReleaseID = 1
+	if m.GetStatus(app, "udid-1").State != StateReady {
+		t.Fatal("expected cached IPA")
+	}
 	oldTime := time.Now().Add(-8 * 24 * time.Hour)
 	_ = os.Chtimes(oldFile, oldTime, oldTime)
 
 	removed := m.CleanExpiredSignedCache(7)
+	if _, ok := m.getTaskStatus(taskKey(app.ID, 1, "udid-1")); ok {
+		t.Fatal("expired file retained a ready task")
+	}
 	if removed != 1 {
 		t.Fatalf("expected 1 expired file removed, got %d", removed)
 	}

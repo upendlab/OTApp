@@ -3,6 +3,9 @@ services:
     image: ghcr.io/upendlab/otapp:${OTAPP_VERSION:-latest}
     container_name: otapp
     restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      OTAPP_MAX_PACKAGE_MB: "${OTAPP_MAX_PACKAGE_MB:-2048}"
     ports:
       - "8188:8188"
     volumes:

@@ -112,6 +112,7 @@ type BackupInfo struct {
 
 type Store struct {
 	db       *sql.DB
+	readers  *sql.DB
 	dbPath   string
 	backupMu sync.Mutex
 }
@@ -143,10 +144,32 @@ func Open(dbPath string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	s.readers = db
+	if dbPath != "" && dbPath != ":memory:" && !strings.Contains(dbPath, "mode=memory") {
+		sep := "?"
+		if strings.Contains(dbPath, "?") {
+			sep = "&"
+		}
+		readers, err := sql.Open("sqlite", dbPath+sep+"_pragma=query_only(1)&_pragma=busy_timeout(5000)&_pragma=cache_size(-1024)")
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		readers.SetMaxOpenConns(4)
+		readers.SetMaxIdleConns(2)
+		if err := readers.Ping(); err != nil {
+			readers.Close()
+			db.Close()
+			return nil, err
+		}
+		s.readers = readers
+	}
 	return s, nil
 }
-
 func (s *Store) Close() error {
+	if s.readers != s.db {
+		return errors.Join(s.readers.Close(), s.db.Close())
+	}
 	return s.db.Close()
 }
 
@@ -200,6 +223,7 @@ CREATE TABLE IF NOT EXISTS app_releases (
 	cert_profile_id INTEGER NOT NULL DEFAULT 0,
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS idx_apps_created_id ON apps(created_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS idx_app_releases_app_id ON app_releases(app_id, id DESC);
 
 CREATE TABLE IF NOT EXISTS cert_profiles (
@@ -329,7 +353,7 @@ func (s *Store) GenerateShortID() (string, error) {
 		}
 		candidate := string(idBytes)
 		var exists int
-		err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM apps WHERE id COLLATE NOCASE = ? OR share_slug COLLATE NOCASE = ? UNION ALL SELECT 1 FROM projects WHERE share_slug = ?)`, candidate, candidate, candidate).Scan(&exists)
+		err := s.readers.QueryRow(`SELECT EXISTS(SELECT 1 FROM apps WHERE id COLLATE NOCASE = ? OR share_slug COLLATE NOCASE = ? UNION ALL SELECT 1 FROM projects WHERE share_slug = ?)`, candidate, candidate, candidate).Scan(&exists)
 		if err != nil {
 			return "", err
 		}
@@ -404,7 +428,7 @@ func scanApp(scan func(dest ...any) error) (App, error) {
 }
 
 func (s *Store) GetApp(id string) (*App, error) {
-	row := s.db.QueryRow(`SELECT `+appSelectCols+` FROM apps WHERE id = ?`, id)
+	row := s.readers.QueryRow(`SELECT `+appSelectCols+` FROM apps WHERE id = ?`, id)
 	a, err := scanApp(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -416,7 +440,7 @@ func (s *Store) GetApp(id string) (*App, error) {
 }
 
 func (s *Store) GetAppByShareSlug(slug string) (*App, error) {
-	a, err := scanApp(s.db.QueryRow(`SELECT `+appSelectCols+` FROM apps WHERE share_slug = ?`, slug).Scan)
+	a, err := scanApp(s.readers.QueryRow(`SELECT `+appSelectCols+` FROM apps WHERE share_slug = ?`, slug).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -477,7 +501,10 @@ func (s *Store) UpdateAppInfoAndSlug(id string, name, notes, slug *string) error
 }
 
 func (s *Store) ListApps() ([]App, error) {
-	rows, err := s.db.Query(`SELECT ` + appSelectCols + ` FROM apps ORDER BY created_at DESC`)
+	return s.ListAppsPage(-1, 0)
+}
+func (s *Store) ListAppsPage(limit, offset int) ([]App, error) {
+	rows, err := s.readers.Query(`SELECT `+appSelectCols+` FROM apps ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -630,7 +657,7 @@ func createRelease(exec sqlExecer, rel *AppRelease) error {
 }
 
 func (s *Store) ListReleases(appID string) ([]AppRelease, error) {
-	rows, err := s.db.Query(`SELECT `+releaseSelectCols+` FROM app_releases WHERE app_id = ? ORDER BY id DESC`, appID)
+	rows, err := s.readers.Query(`SELECT `+releaseSelectCols+` FROM app_releases WHERE app_id = ? ORDER BY id DESC`, appID)
 	if err != nil {
 		return nil, err
 	}
@@ -648,7 +675,7 @@ func (s *Store) ListReleases(appID string) ([]AppRelease, error) {
 }
 
 func (s *Store) GetReleaseByID(releaseID int64) (*AppRelease, error) {
-	release, err := scanRelease(s.db.QueryRow(`SELECT `+releaseSelectCols+` FROM app_releases WHERE id = ?`, releaseID).Scan)
+	release, err := scanRelease(s.readers.QueryRow(`SELECT `+releaseSelectCols+` FROM app_releases WHERE id = ?`, releaseID).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -659,7 +686,7 @@ func (s *Store) GetReleaseByID(releaseID int64) (*AppRelease, error) {
 }
 
 func (s *Store) GetRelease(appID string, releaseID int64) (*AppRelease, error) {
-	row := s.db.QueryRow(`SELECT `+releaseSelectCols+` FROM app_releases WHERE app_id = ? AND id = ?`, appID, releaseID)
+	row := s.readers.QueryRow(`SELECT `+releaseSelectCols+` FROM app_releases WHERE app_id = ? AND id = ?`, appID, releaseID)
 	r, err := scanRelease(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -829,7 +856,7 @@ func (s *Store) CreateCertProfile(cp *CertProfile) error {
 }
 
 func (s *Store) GetCertProfile(id int64) (*CertProfile, error) {
-	row := s.db.QueryRow(`SELECT `+certProfileSelectCols+` FROM cert_profiles WHERE id = ?`, id)
+	row := s.readers.QueryRow(`SELECT `+certProfileSelectCols+` FROM cert_profiles WHERE id = ?`, id)
 	c, err := scanCertProfile(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -841,7 +868,7 @@ func (s *Store) GetCertProfile(id int64) (*CertProfile, error) {
 }
 
 func (s *Store) ListCertProfiles(scope string) ([]CertProfile, error) {
-	rows, err := s.db.Query(`SELECT `+certProfileSelectCols+` FROM cert_profiles WHERE scope = ? ORDER BY is_active DESC, id DESC`, scope)
+	rows, err := s.readers.Query(`SELECT `+certProfileSelectCols+` FROM cert_profiles WHERE scope = ? ORDER BY is_active DESC, id DESC`, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -931,7 +958,7 @@ func (s *Store) DeleteCertProfile(id int64) error {
 }
 
 func (s *Store) GetDevice(udid string) (*Device, error) {
-	row := s.db.QueryRow(`SELECT udid, product, os_version, registered_at FROM devices WHERE udid = ?`, udid)
+	row := s.readers.QueryRow(`SELECT udid, product, os_version, registered_at FROM devices WHERE udid = ?`, udid)
 	var d Device
 	err := row.Scan(&d.UDID, &d.Product, &d.OSVersion, &d.RegisteredAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -958,7 +985,7 @@ func (s *Store) UpsertDevice(d *Device) error {
 }
 
 func (s *Store) ListDevices() ([]Device, error) {
-	rows, err := s.db.Query(`SELECT udid, product, os_version, registered_at FROM devices ORDER BY registered_at DESC`)
+	rows, err := s.readers.Query(`SELECT udid, product, os_version, registered_at FROM devices ORDER BY registered_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -977,12 +1004,12 @@ func (s *Store) ListDevices() ([]Device, error) {
 
 func (s *Store) CountDevices() (int, error) {
 	var count int
-	err := s.db.QueryRow(`SELECT COUNT(1) FROM devices`).Scan(&count)
+	err := s.readers.QueryRow(`SELECT COUNT(1) FROM devices`).Scan(&count)
 	return count, err
 }
 
 func (s *Store) GetAllSettings() (map[string]string, error) {
-	rows, err := s.db.Query(`SELECT key, value FROM settings`)
+	rows, err := s.readers.Query(`SELECT key, value FROM settings`)
 	if err != nil {
 		return nil, err
 	}
@@ -1128,4 +1155,17 @@ func verifySQLiteIntegrity(path string) error {
 		return fmt.Errorf("integrity_check returned %q", result)
 	}
 	return nil
+}
+
+func (s *Store) CountApps() (int, error) {
+	var n int
+	err := s.readers.QueryRow("SELECT COUNT(*) FROM apps").Scan(&n)
+	return n, err
+}
+func (s *Store) BackfillSize(app App) error {
+	_, err := s.db.Exec("UPDATE apps SET file_size=? WHERE id=? AND ipa_path=? AND file_size=0", app.FileSize, app.ID, app.IPAPath)
+	return err
+}
+func (s *Store) Stats() map[string]sql.DBStats {
+	return map[string]sql.DBStats{"reader": s.readers.Stats(), "writer": s.db.Stats()}
 }

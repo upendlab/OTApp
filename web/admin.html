@@ -996,6 +996,11 @@
           <div class="table-toolbar">
             <span style="font-size: 13px; color: var(--text-muted);" id="appsToolbarSummary">共 0 个应用</span>
             <div class="project-actions">
+              <span id="appsPager" class="hidden">
+                <button type="button" class="btn btn-outline btn-sm" id="appsPrev" onclick="appsPage--;renderAppsTable()">上一页</button>
+                <span id="appsPage" aria-live="polite"></span>
+                <button type="button" class="btn btn-outline btn-sm" id="appsNext" onclick="appsPage++;renderAppsTable()">下一页</button>
+              </span>
               <select id="projectFilter" aria-label="按项目筛选" onchange="renderAppsTable()"><option value="">全部项目</option></select>
               <button class="btn btn-outline btn-sm" onclick="loadApps()">刷新列表</button>
             </div>
@@ -2219,6 +2224,7 @@
       }
     }
 
+    let appsPage = 1, appsFilterKey = "";
     function renderAppsTable() {
       if (currentView === "detail") return renderAppDetail();
       const project = document.getElementById("projectFilter").value;
@@ -2235,7 +2241,17 @@
           || (currentProjects.find(project => project.id === a.project_id)?.name || "").toLowerCase().includes(q);
       });
 
-      document.getElementById("appsToolbarSummary").textContent = `显示 ${filtered.length} 个应用`;
+      const filterKey = JSON.stringify([currentView, project, q]);
+      if (filterKey !== appsFilterKey) appsPage = 1;
+      appsFilterKey = filterKey;
+      const pageSize = 50;
+      const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+      appsPage = Math.max(1, Math.min(pages, appsPage));
+      document.getElementById("appsPager").classList.toggle("hidden", pages === 1);
+      document.getElementById("appsPrev").disabled = appsPage === 1;
+      document.getElementById("appsNext").disabled = appsPage === pages;
+      document.getElementById("appsPage").textContent = `${appsPage} / ${pages}`;
+      document.getElementById("appsToolbarSummary").textContent = `共 ${filtered.length} 个应用`;
       const tbody = document.getElementById("appsTableBody");
 
       if (filtered.length === 0) {
@@ -2249,7 +2265,7 @@
         return;
       }
 
-      tbody.innerHTML = filtered.map(app => {
+      tbody.innerHTML = filtered.slice((appsPage - 1) * pageSize, appsPage * pageSize).map(app => {
         const plat = app.platform || "ios";
         const iconHtml = app.icon_path
           ? `<img class="app-thumb" src="/icons/${encodeURIComponent(app.id)}.png?t=${Date.now()}" alt="" />`

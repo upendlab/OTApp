@@ -1,7 +1,7 @@
 package signer
 
 import (
-	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -11,12 +11,15 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"otapp/internal/apple"
 	"otapp/internal/config"
 	"otapp/internal/db"
 )
+
+const failureLifetime = 15 * time.Minute
 
 type StatusState string
 
@@ -27,8 +30,9 @@ const (
 )
 
 type TaskStatus struct {
-	State   StatusState `json:"status"`
-	Message string      `json:"message"`
+	State    StatusState `json:"status"`
+	finished time.Time
+	Message  string `json:"message"`
 }
 
 type Manager struct {
@@ -39,19 +43,30 @@ type Manager struct {
 	taskMu sync.Mutex
 	tasks  map[string]*TaskStatus
 
-	keyLocksMu sync.Mutex
-	keyLocks   map[string]*sync.Mutex
-
-	profileMu sync.Mutex
+	locks     keyedLocks
+	deviceMu  sync.Mutex
+	jobs      sync.WaitGroup
+	closed    bool
+	ctx       context.Context
+	cancel    context.CancelFunc
+	slots     chan struct{}
+	admitted  chan struct{}
+	completed atomic.Uint64
+	failures  atomic.Uint64
+	elapsedMS atomic.Uint64
 }
 
 func NewManager(cfg *config.Config, store *db.Store, asc *apple.Client) *Manager {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &Manager{
+		ctx:      ctx,
+		cancel:   cancel,
+		slots:    make(chan struct{}, 2),
+		admitted: make(chan struct{}, 10),
 		cfg:      cfg,
 		store:    store,
 		asc:      asc,
 		tasks:    make(map[string]*TaskStatus),
-		keyLocks: make(map[string]*sync.Mutex),
 	}
 }
 
@@ -184,28 +199,27 @@ func (m *Manager) EffectiveBundleID(app *db.App) string {
 	return pattern
 }
 
-func (m *Manager) getKeyLock(key string) *sync.Mutex {
-	m.keyLocksMu.Lock()
-	defer m.keyLocksMu.Unlock()
-	lk, ok := m.keyLocks[key]
-	if !ok {
-		lk = &sync.Mutex{}
-		m.keyLocks[key] = lk
-	}
-	return lk
-}
-
 func (m *Manager) setStatus(key string, state StatusState, msg string) {
 	m.taskMu.Lock()
 	defer m.taskMu.Unlock()
-	m.tasks[key] = &TaskStatus{State: state, Message: msg}
+	// A ready result exists only while its file exists.
+	if state == StateReady {
+		delete(m.tasks, key)
+		return
+	}
+	st := &TaskStatus{State: state, Message: msg}
+	if state == StateFailed {
+		st.finished = time.Now()
+	}
+	m.tasks[key] = st
 }
 
 func (m *Manager) getTaskStatus(key string) (TaskStatus, bool) {
 	m.taskMu.Lock()
 	defer m.taskMu.Unlock()
 	st, ok := m.tasks[key]
-	if !ok {
+	if !ok || (st.State == StateFailed && time.Since(st.finished) > failureLifetime) {
+		delete(m.tasks, key)
 		return TaskStatus{}, false
 	}
 	return *st, true
@@ -228,10 +242,39 @@ func (m *Manager) EnsureAsync(app *db.App, udid, product, osVersion string) {
 		m.taskMu.Unlock()
 		return
 	}
+	if m.closed {
+		m.taskMu.Unlock()
+		return
+	}
+	select {
+	case m.admitted <- struct{}{}:
+	default:
+		// Status polling will retry admission without retaining an unbounded backlog.
+		m.taskMu.Unlock()
+		return
+	}
+	m.jobs.Add(1)
 	m.tasks[key] = &TaskStatus{State: StatePending, Message: "正在为您专属签名，请稍候..."}
 	m.taskMu.Unlock()
 
-	go m.runSign(app, udid, product, osVersion)
+	snapshot := *app
+	go func() {
+		defer m.jobs.Done()
+		defer func() { <-m.admitted }()
+		select {
+		case m.slots <- struct{}{}:
+		case <-m.ctx.Done():
+			m.setStatus(key, StateFailed, "服务正在关闭")
+			return
+		}
+		start := time.Now()
+		defer func() {
+			<-m.slots
+			m.completed.Add(1)
+			m.elapsedMS.Add(uint64(time.Since(start).Milliseconds()))
+		}()
+		m.runSign(&snapshot, udid, product, osVersion)
+	}()
 }
 
 // GetStatus returns current signing status; if neither cached IPA nor active task exists,
@@ -251,14 +294,15 @@ func (m *Manager) GetStatus(app *db.App, udid string) TaskStatus {
 	}
 
 	m.EnsureAsync(app, udid, "", "")
-	return TaskStatus{State: StatePending, Message: "正在为您专属签名，请稍候..."}
+	if status, ok := m.getTaskStatus(key); ok {
+		return status
+	}
+	return TaskStatus{State: StatePending, Message: "等待签名资源，请稍候..."}
 }
 
 func (m *Manager) runSign(app *db.App, udid, product, osVersion string) {
 	key := taskKey(app.ID, app.ActiveReleaseID, udid)
-	lk := m.getKeyLock(key)
-	lk.Lock()
-	defer lk.Unlock()
+	defer m.locks.acquire("task:" + key)()
 
 	signedPath := m.SignedIPAPath(app.ID, app.ActiveReleaseID, udid)
 	if st, err := os.Stat(signedPath); err == nil && st.Size() > 0 {
@@ -270,6 +314,7 @@ func (m *Manager) runSign(app *db.App, udid, product, osVersion string) {
 	profilePath, err := m.ensureDeviceAndProfile(app, resolved, udid, product, osVersion, key)
 	if err != nil {
 		log.Printf("[signer] device/profile error for app=%s rel=%d udid=%s: %v", app.ID, app.ActiveReleaseID, udid, err)
+		m.failures.Add(1)
 		m.setStatus(key, StateFailed, err.Error())
 		return
 	}
@@ -277,6 +322,7 @@ func (m *Manager) runSign(app *db.App, udid, product, osVersion string) {
 	m.setStatus(key, StatePending, "正在重签安装包（约需 3 秒）...")
 	if err := m.runZsign(app, resolved, profilePath, signedPath); err != nil {
 		log.Printf("[signer] zsign error for app=%s rel=%d udid=%s: %v", app.ID, app.ActiveReleaseID, udid, err)
+		m.failures.Add(1)
 		m.setStatus(key, StateFailed, err.Error())
 		return
 	}
@@ -295,9 +341,6 @@ func (m *Manager) ensureDeviceAndProfile(app *db.App, resolved resolvedSigning, 
 		return "", fmt.Errorf("描述文件不存在: %s", staticPath)
 	}
 
-	m.profileMu.Lock()
-	defer m.profileMu.Unlock()
-
 	profileDir := m.cfg.ProfilesDir()
 	if app.ActiveReleaseID > 0 {
 		// If release/app uses a custom cert profile, cache its profile per app/release
@@ -310,6 +353,13 @@ func (m *Manager) ensureDeviceAndProfile(app *db.App, resolved resolvedSigning, 
 	}
 	profilePath := filepath.Join(profileDir, sanitizeFilename(resolved.profileName)+".mobileprovision")
 
+	name := strings.TrimSpace(resolved.profileName)
+	if name == "" {
+		name = "OTApp_Wildcard_AdHoc"
+	}
+	// Apple deletes by name. Also serialize aliases that sanitize to the same local file.
+	defer m.locks.acquire("remote:" + name)()
+	defer m.locks.acquire("file:" + profilePath)()
 	dev, err := m.store.GetDevice(udid)
 	if err == nil && dev != nil {
 		if product != "" || osVersion != "" {
@@ -319,7 +369,7 @@ func (m *Manager) ensureDeviceAndProfile(app *db.App, resolved resolvedSigning, 
 			return profilePath, nil
 		}
 		m.setStatus(tKey, StatePending, "正在同步苹果描述文件...")
-		if err := m.asc.RefreshAdHocProfile(app.BundleID, profilePath); err != nil {
+		if err := m.asc.RefreshAdHocProfile(app.BundleID, profilePath, name); err != nil {
 			return "", err
 		}
 		return profilePath, nil
@@ -328,16 +378,34 @@ func (m *Manager) ensureDeviceAndProfile(app *db.App, resolved resolvedSigning, 
 		return "", fmt.Errorf("查询设备池失败: %w", err)
 	}
 
+	if err := m.registerDevice(resolved, udid, product, osVersion, tKey); err != nil {
+		return "", err
+	}
+	m.setStatus(tKey, StatePending, "正在更新苹果 Ad-Hoc 描述文件...")
+	if err := m.asc.RefreshAdHocProfile(app.BundleID, profilePath, name); err != nil {
+		return "", err
+	}
+	return profilePath, nil
+}
+
+func (m *Manager) registerDevice(resolved resolvedSigning, udid, product, osVersion, tKey string) error {
+	m.deviceMu.Lock()
+	defer m.deviceMu.Unlock()
+	if _, err := m.store.GetDevice(udid); err == nil {
+		return nil
+	} else if !errors.Is(err, db.ErrNotFound) {
+		return err
+	}
 	count, err := m.store.CountDevices()
 	if err != nil {
-		return "", fmt.Errorf("统计设备池失败: %w", err)
+		return fmt.Errorf("统计设备池失败: %w", err)
 	}
 	if count >= resolved.maxDevices {
-		return "", apple.ErrDeviceLimitReached
+		return apple.ErrDeviceLimitReached
 	}
 
 	if !m.asc.IsConfigured() {
-		return "", apple.ErrNotConfigured
+		return apple.ErrNotConfigured
 	}
 
 	m.setStatus(tKey, StatePending, "正在向苹果注册您的设备 UDID...")
@@ -346,7 +414,7 @@ func (m *Manager) ensureDeviceAndProfile(app *db.App, resolved resolvedSigning, 
 		devLabel = product + "-" + udid
 	}
 	if _, err := m.asc.RegisterDevice(udid, devLabel); err != nil {
-		return "", err
+		return err
 	}
 
 	if err := m.store.UpsertDevice(&db.Device{
@@ -354,16 +422,11 @@ func (m *Manager) ensureDeviceAndProfile(app *db.App, resolved resolvedSigning, 
 		Product:   product,
 		OSVersion: osVersion,
 	}); err != nil {
-		return "", fmt.Errorf("保存设备记录失败: %w", err)
+		return fmt.Errorf("保存设备记录失败: %w", err)
 	}
 
-	m.setStatus(tKey, StatePending, "正在更新苹果 Ad-Hoc 描述文件...")
-	if err := m.asc.RefreshAdHocProfile(app.BundleID, profilePath); err != nil {
-		return "", err
-	}
-	return profilePath, nil
+	return nil
 }
-
 func (m *Manager) runZsign(app *db.App, resolved resolvedSigning, profilePath, signedPath string) error {
 	if _, err := os.Stat(app.IPAPath); err != nil {
 		return fmt.Errorf("原始 IPA 文件不存在: %w", err)
@@ -403,19 +466,12 @@ func (m *Manager) runZsign(app *db.App, resolved resolvedSigning, profilePath, s
 	}
 	args = append(args, app.IPAPath)
 
-	cmd := exec.Command(zsignBin, args...)
-	var outBuf, errBuf bytes.Buffer
-	cmd.Stdout = &outBuf
-	cmd.Stderr = &errBuf
-	if err := cmd.Run(); err != nil {
-		_ = os.Remove(tmpOut)
-		msg := strings.TrimSpace(errBuf.String())
-		if msg == "" {
-			msg = strings.TrimSpace(outBuf.String())
-		}
-		return fmt.Errorf("zsign 签名失败: %v (%s)", err, msg)
+	ctx, cancel := context.WithTimeout(m.ctx, 5*time.Minute)
+	defer cancel()
+	defer os.Remove(tmpOut)
+	if err := executeSign(ctx, zsignBin, args...); err != nil {
+		return err
 	}
-
 	if err := os.Rename(tmpOut, signedPath); err != nil {
 		_ = os.Remove(tmpOut)
 		return fmt.Errorf("保存签名包失败: %w", err)
@@ -470,6 +526,13 @@ func (m *Manager) DeleteAppSignedCache(appID string) {
 
 // CleanExpiredSignedCache removes signed IPAs untouched for older than maxAgeDays.
 func (m *Manager) CleanExpiredSignedCache(maxAgeDays int) int {
+	m.taskMu.Lock()
+	for key, st := range m.tasks {
+		if st.State == StateFailed && time.Since(st.finished) > failureLifetime {
+			delete(m.tasks, key)
+		}
+	}
+	m.taskMu.Unlock()
 	if maxAgeDays <= 0 {
 		return 0
 	}

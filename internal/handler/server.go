@@ -7,6 +7,8 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"otapp/internal/config"
 	"otapp/internal/db"
@@ -14,15 +16,20 @@ import (
 )
 
 type Server struct {
-	pool      devicePool
-	cfg       *config.Config
-	store     *db.Store
-	signer    *signer.Manager
-	landing   *template.Template
-	unavail   *template.Template
-	admin     *template.Template
-	mux       *http.ServeMux
-	setupCode string
+	requests   sync.RWMutex
+	draining   bool
+	stats      requestStats
+	uploads    chan struct{}
+	maxPackage int64
+	pool       devicePool
+	cfg        *config.Config
+	store      *db.Store
+	signer     *signer.Manager
+	landing    *template.Template
+	unavail    *template.Template
+	admin      *template.Template
+	mux        *http.ServeMux
+	setupCode  string
 }
 
 func NewServer(cfg *config.Config, store *db.Store, sig *signer.Manager, webFS embed.FS) (*Server, error) {
@@ -43,7 +50,11 @@ func NewServer(cfg *config.Config, store *db.Store, sig *signer.Manager, webFS e
 		return nil, err
 	}
 
-	s := &Server{
+	limit, err := packageLimit()
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{uploads: make(chan struct{}, 2), maxPackage: limit,
 		cfg:     cfg,
 		store:   store,
 		signer:  sig,
@@ -60,6 +71,14 @@ func NewServer(cfg *config.Config, store *db.Store, sig *signer.Manager, webFS e
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.requests.RLock()
+	defer s.requests.RUnlock()
+	if s.draining {
+		http.Error(w, "服务正在关闭", 503)
+		return
+	}
+	start := time.Now()
+	defer func() { s.stats.record(r.Pattern, time.Since(start)) }()
 	s.mux.ServeHTTP(w, r)
 }
 
@@ -92,6 +111,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/admin/projects", s.requireAuth(s.handleAdminSaveProject))
 	s.mux.HandleFunc("PATCH /api/admin/projects/{id}", s.requireAuth(s.handleAdminSaveProject))
 	s.mux.HandleFunc("PUT /api/admin/projects/{id}/apps/{platform}", s.requireAuth(s.handleAdminSetProjectApp))
+	s.mux.HandleFunc("GET /api/admin/metrics", s.requireAuth(s.handleMetrics))
 	s.mux.HandleFunc("GET /api/admin/apps", s.requireAuth(s.handleAdminListApps))
 	s.mux.HandleFunc("POST /api/admin/apps", s.requireAuth(s.handleAdminUploadApp))
 	s.mux.HandleFunc("PATCH /api/admin/apps/{id}", s.requireAuth(s.handleAdminUpdateInfo))
@@ -165,4 +185,11 @@ func writeJSONError(w http.ResponseWriter, status int, message string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"code": code, "message": message, "data": nil,
 	})
+}
+
+// Drain waits for handlers that are still unwinding after a forced connection close.
+func (s *Server) Drain() {
+	s.requests.Lock()
+	defer s.requests.Unlock()
+	s.draining = true
 }

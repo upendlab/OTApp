@@ -366,7 +366,7 @@ func (c *Client) ListEnabledIOSDevices() (deviceIDs []string, udids []string, er
 
 // RefreshAdHocProfile regenerates the Ad-Hoc .mobileprovision including all enabled iOS devices
 // and saves it to destPath. Supports wildcard Bundle IDs (e.g. "com.company.*").
-func (c *Client) RefreshAdHocProfile(targetAppBundleID, destPath string) error {
+func (c *Client) RefreshAdHocProfile(targetAppBundleID, destPath, profileName string) error {
 	bundleResID, err := c.resolveBundleIDResource(targetAppBundleID)
 	if err != nil {
 		return err
@@ -385,7 +385,6 @@ func (c *Client) RefreshAdHocProfile(targetAppBundleID, destPath string) error {
 		return errors.New("no enabled iOS devices found on Apple account")
 	}
 
-	profileName := c.cfg.Snapshot().Apple.ProfileName
 	if profileName == "" {
 		profileName = "OTApp_Wildcard_AdHoc"
 	}

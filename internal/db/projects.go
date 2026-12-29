@@ -21,7 +21,7 @@ func (app *App) DistributionSlug() string {
 }
 
 func (s *Store) ListProjects() ([]Project, error) {
-	rows, err := s.db.Query(`SELECT id, name, share_slug FROM projects ORDER BY name COLLATE NOCASE, id`)
+	rows, err := s.readers.Query(`SELECT id, name, share_slug FROM projects ORDER BY name COLLATE NOCASE, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (s *Store) ListProjects() ([]Project, error) {
 
 func (s *Store) GetProject(id int64) (*Project, error) {
 	p := &Project{ID: id}
-	err := s.db.QueryRow(`SELECT name, share_slug FROM projects WHERE id = ?`, id).Scan(&p.Name, &p.ShareSlug)
+	err := s.readers.QueryRow(`SELECT name, share_slug FROM projects WHERE id = ?`, id).Scan(&p.Name, &p.ShareSlug)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -116,7 +116,7 @@ func (s *Store) SetProjectApp(projectID int64, platform, appID string) error {
 }
 
 func (s *Store) GetAppByDistributionSlug(platform, slug string) (*App, error) {
-	a, err := scanApp(s.db.QueryRow(`
+	a, err := scanApp(s.readers.QueryRow(`
 		SELECT `+appSelectCols+` FROM apps
 		WHERE platform = ? AND (share_slug = ? OR project_id = (
 			SELECT id FROM projects WHERE share_slug COLLATE BINARY = ?
@@ -132,7 +132,7 @@ func (s *Store) GetAppByDistributionSlug(platform, slug string) (*App, error) {
 }
 
 func (s *Store) GetProjectAppBySlug(platform, slug string) (*App, error) {
-	a, err := scanApp(s.db.QueryRow(`
+	a, err := scanApp(s.readers.QueryRow(`
 		SELECT `+appSelectCols+` FROM apps
 		WHERE platform = ? AND project_id = (SELECT id FROM projects WHERE share_slug COLLATE BINARY = ?)
 	`, platform, slug).Scan)

@@ -30,3 +30,11 @@ docker compose logs --tail=50 otapp
 若最新正式 Release 已有镜像但缺少 `latest`，在 GitHub Actions 的 Publish Docker image 工作流中选择主分支，勾选「仅将 latest 指向最新正式 Release 的已有镜像」后运行。该操作只同步标签。
 
 Windows 的版本字段、自动上传示例和检查更新接口见 [Windows 接入说明](docs/windows.md)。
+
+## 上传、签名与运行统计
+
+- `OTAPP_MAX_PACKAGE_MB` 控制单个安装包大小，默认 2048 MiB。Compose 可在同目录的 `.env` 设置该值。反向代理的请求上限应额外留出 10 MiB 表单空间。
+- 同时接收 2 个安装包，每次接收最长 30 分钟。超限返回 413，并发已满返回 429。Windows、Linux、macOS 和 FreeBSD 在写入时检查磁盘余量，低于 128 MiB 时返回 507。启动时清理超过一小时的上传和发布临时文件。
+- 同时执行 2 个签名任务，另可排队 8 个，队满后由状态轮询重试。每次 zsign 最长运行 5 分钟，输出最多保留 32 KiB。签名包过期会自动重新签名。
+- 管理员可用 `GET /api/admin/apps?page=1&page_size=50` 分页查询。每页最多 200 条，返回 `total`、`page`、`page_size`。不传分页参数时保留全量结果。
+- 登录后访问 `GET /api/admin/metrics` 可查看自启动以来各路由请求量、累计和最长耗时（微秒）、SQLite 连接池等待次数和等待时间（纳秒）、签名任务量和累计耗时（毫秒）、当前上传数及数据盘可用字节数。统计随进程重启重置。

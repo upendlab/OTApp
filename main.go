@@ -7,10 +7,10 @@ import (
 	"flag"
 	"log"
 	"net/http"
-	"os"
 	"os/signal"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -63,6 +63,7 @@ func main() {
 		})
 	}
 
+	handler.CleanStaleUploads(cfg.Snapshot().Paths.DataDir)
 	ascClient := apple.NewClient(cfg)
 	sigMgr := signer.NewManager(cfg, store, ascClient)
 
@@ -73,7 +74,10 @@ func main() {
 
 	// Background signed IPA cache cleaner & rolling SQLite backup
 	stopClean := make(chan struct{})
+	var background sync.WaitGroup
+	background.Add(2)
 	go func() {
+		defer background.Done()
 		runMaintenance := func(backupOnStart bool) {
 			days := cfg.Snapshot().Cleanup.SignedCacheDays
 			if n := sigMgr.CleanExpiredSignedCache(days); n > 0 {
@@ -111,17 +115,9 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	go func() {
-		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-		<-sigCh
-		close(stopClean)
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = httpServer.Shutdown(ctx)
-	}()
-
-	go srvHandler.SyncDevices(stopClean)
+	signals, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	go func() { defer background.Done(); srvHandler.SyncDevices(stopClean) }()
 	log.Printf("OTApp server listening on %s (data=%s, domain=%s)", snap.Server.Listen, snap.Paths.DataDir, snap.Server.Domain)
 	if setupCode := srvHandler.AdminSetupCode(); setupCode != "" {
 		log.Printf("[setup] 请打开 /admin 设置管理员账号和密码。初始化码 %s", setupCode)
@@ -129,11 +125,29 @@ func main() {
 	if snap.Server.Domain == "" || strings.Contains(snap.Server.Domain, "localhost") || strings.Contains(snap.Server.Domain, "127.0.0.1") {
 		log.Println("[INFO] Android 和 Windows 可使用当前地址下载。iOS OTA 安装请在后台「系统设置」中配置公网 HTTPS 域名")
 	}
-	if snap.Server.TLSCert != "" && snap.Server.TLSKey != "" {
-		err = httpServer.ListenAndServeTLS(snap.Server.TLSCert, snap.Server.TLSKey)
-	} else {
-		err = httpServer.ListenAndServe()
+	serveErr := make(chan error, 1)
+	go func() {
+		if snap.Server.TLSCert != "" && snap.Server.TLSKey != "" {
+			serveErr <- httpServer.ListenAndServeTLS(snap.Server.TLSCert, snap.Server.TLSKey)
+		} else {
+			serveErr <- httpServer.ListenAndServe()
+		}
+	}()
+	select {
+	case err = <-serveErr:
+	case <-signals.Done():
+		stop()
 	}
+	close(stopClean)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if shutdownErr := httpServer.Shutdown(ctx); shutdownErr != nil {
+		log.Printf("HTTP shutdown: %v", shutdownErr)
+		_ = httpServer.Close()
+	}
+	srvHandler.Drain()
+	sigMgr.Shutdown(ctx)
+	background.Wait()
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("http server failed: %v", err)
 	}

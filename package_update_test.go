@@ -70,6 +70,33 @@ func TestAdminPackageUpdate(t *testing.T) {
 		t.Fatalf("login failed: status %d, err %v", login.Code, err)
 	}
 
+	get := func(url string, auth bool, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, url, nil)
+		if auth {
+			req.Header.Set("Authorization", "Bearer "+credentials.Token)
+		}
+		res := httptest.NewRecorder()
+		srv.ServeHTTP(res, req)
+		if res.Code != want {
+			t.Fatalf("%s response %d: %s", url, res.Code, res.Body)
+		}
+		return res
+	}
+	get("/api/admin/metrics", false, 401)
+	get("/api/admin/apps?page_size=201", true, 400)
+	var page struct {
+		Apps        []db.App
+		Page, Total int
+	}
+	resp := get("/api/admin/apps?page=2&page_size=1", true, 200)
+	if err := decodeAPIData(resp.Body, &page); err != nil || page.Page != 2 || page.Total != 4 || len(page.Apps) != 1 {
+		t.Fatalf("unexpected page %+v %v", page, err)
+	}
+	stats := get("/api/admin/metrics", true, 200)
+	if !strings.Contains(stats.Body.String(), "GET /api/admin/apps") || strings.Contains(stats.Body.String(), credentials.Token) {
+		t.Fatal("unexpected metrics")
+	}
 	apk := buildVersionedDummyAPK(t, "2.0.0", 200)
 	upload := func(t *testing.T, token string, cookieOnly bool, fields map[string]string, name string, data []byte, want int) *httptest.ResponseRecorder {
 		t.Helper()
